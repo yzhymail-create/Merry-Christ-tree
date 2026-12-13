@@ -108,7 +108,7 @@
       chestLoop.push(new THREE.Vector3(
         Math.cos(a) * halfW,
         ringY + Math.sin(a) * sy * 0.105,
-        chestZ + Math.sin(a) * ringDepth
+        chestZ
       ));
     }
     addTube(harness, chestLoop, tubeRadius * 1.45, leather, true);
@@ -120,7 +120,7 @@
       bellyLoop.push(new THREE.Vector3(
         Math.cos(b) * halfW * 0.92,
         ringY - sy * 0.12 + Math.sin(b) * sy * 0.085,
-        rearZ + Math.sin(b) * ringDepth * 0.88
+        rearZ
       ));
     }
     addTube(harness, bellyLoop, tubeRadius * 1.25, leather, true);
