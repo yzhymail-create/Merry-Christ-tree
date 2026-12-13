@@ -37,20 +37,38 @@
     deerRoot.updateMatrixWorld(true);
     sleighRoot.updateMatrixWorld(true);
 
-    var deerBox = new THREE.Box3().setFromObject(deerRoot);
+    // Measure mesh bounds in each model root's local coordinate system.
+    // A world-axis-aligned Box3 would swap/overestimate width and depth after
+    // the current scene rotates the models by ~180 degrees around Y.
+    function getLocalBounds(root) {
+      root.updateMatrixWorld(true);
+      var inverseRoot = root.matrixWorld.clone().invert();
+      var bounds = new THREE.Box3();
+      bounds.makeEmpty();
+      root.traverse(function (obj) {
+        if (!obj.isMesh || !obj.geometry) return;
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        if (!obj.geometry.boundingBox) return;
+        var meshToRoot = inverseRoot.clone().multiply(obj.matrixWorld);
+        var meshBounds = obj.geometry.boundingBox.clone().applyMatrix4(meshToRoot);
+        bounds.union(meshBounds);
+      });
+      if (bounds.isEmpty()) throw new Error('Model has no measurable mesh bounds');
+      return bounds;
+    }
+
+    var deerBox = getLocalBounds(deerRoot);
     var deerSize = deerBox.getSize(new THREE.Vector3());
-    var deerCenter = deerBox.getCenter(new THREE.Vector3());
+    var localCenter = deerBox.getCenter(new THREE.Vector3());
     if (deerSize.x < 0.001 || deerSize.y < 0.001 || deerSize.z < 0.001) {
       throw new Error('Reindeer bounding box is empty; check the GLB before adding the harness');
     }
 
-    // Convert the world-space bounding box into the root's local coordinates.
-    // The current asset pipeline states that models face +Z and have their
-    // lowest point near y=0. The proportions below scale with the actual GLB.
-    var sx = deerSize.x / Math.max(deerRoot.scale.x, 0.0001);
-    var sy = deerSize.y / Math.max(deerRoot.scale.y, 0.0001);
-    var sz = deerSize.z / Math.max(deerRoot.scale.z, 0.0001);
-    var localCenter = deerRoot.worldToLocal(deerCenter.clone());
+    // The current asset pipeline states that models face +Z. All dimensions
+    // below are now true local-space dimensions, independent of world rotation.
+    var sx = deerSize.x;
+    var sy = deerSize.y;
+    var sz = deerSize.z;
 
     var harness = new THREE.Group();
     harness.name = 'proceduralReindeerHarness';
@@ -131,10 +149,9 @@
     });
 
     // Sleigh-side attachment points are derived from its local bounding box.
-    var sleighBox = new THREE.Box3().setFromObject(sleighRoot);
+    var sleighBox = getLocalBounds(sleighRoot);
     var sleighSize = sleighBox.getSize(new THREE.Vector3());
-    var sleighCenter = sleighBox.getCenter(new THREE.Vector3());
-    var sleighLocalCenter = sleighRoot.worldToLocal(sleighCenter.clone());
+    var sleighLocalCenter = sleighBox.getCenter(new THREE.Vector3());
     var sleighPullLocal = [
       new THREE.Vector3(-sleighSize.x * 0.28, sleighLocalCenter.y + sleighSize.y * 0.16,
         sleighLocalCenter.z + sleighFrontSign * sleighSize.z * 0.43),
