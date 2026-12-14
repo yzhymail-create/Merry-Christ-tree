@@ -1,6 +1,8 @@
 /* 圣诞树离线缓存：GLB/MP3/three.min.js 走 cache-first。
-   首开下载一遍、写进缓存，之后再开直接读缓存，不用再下约 9MB。
-   index.html 本身不进缓存，每次都从网络取新的。 */
+   首开下载一遍、写进缓存，之后再开直接读缓存，不用再下约 10.4MB。
+   index.html 本身不进缓存，每次都从网络取新的。
+   缓存名带 xmas-tree- 前缀：activate 只清理这个命名空间内的旧缓存，
+   同域名下别的页面/应用的缓存不动（GPT 评审 P2）。 */
 var CACHE = 'xmas-tree-v2';
 var CORE = [
   'assets/three.min.js',
@@ -32,7 +34,11 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+      /* GPT 评审 P2：原来删掉除本缓存外的全部缓存，同一域名下
+         别的页面/应用的缓存会被误删。现在只删明确属于本应用
+         命名空间（xmas-tree- 开头）且已过期的缓存，未知名字
+         的缓存一律不动 */
+      return Promise.all(keys.filter(function (k) { return k !== CACHE && k.indexOf('xmas-tree-') === 0; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); }).catch(function () {})
   );
 });

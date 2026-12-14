@@ -363,7 +363,7 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
       </div>
       <p id="decor-msg"></p>
       <p id="decor-err"></p>
-      <p class="decor-notes">交法两种：① 会 GitHub 的，直接去仓库提分支交（仓库链接随后放这里）；② 不会 GitHub 的，就在这里贴代码、留个名字点「提交」，目前只暂存在本页、刷新就丢，还没发给我们；等代交接好、审过、合进网页后，你的点子才会出现在大家看到的场景里。</p>
+      <p class="decor-notes">交法两种：① 会 GitHub 的，直接去仓库提分支交（仓库：https://github.com/yzhymail-create/Merry-Christ-tree）；② 不会 GitHub 的，就在这里贴代码、留个名字点「提交」，目前只暂存在本页、刷新就丢，还没发给我们；等代交接好、审过、合进网页后，你的点子才会出现在大家看到的场景里。</p>
       <div id="decor-approved-wrap">
         <p class="decor-list-title">已经在场景里的点子</p>
         <ul id="decor-approved"></ul>
@@ -452,6 +452,28 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
     </script>
 
     <div id="err" role="alert"></div>
+
+    <!-- 第二阶段加载状态：主树先出画面，房子/雪橇/驯鹿在后台补下。
+         GPT 评审产品项：接受渐进出现，但不能让用户以为配件丢了——
+         补加载期间左下角（装扮按钮上方）显示一行小字，补完自动消失 -->
+    <div id="phase2-status" hidden>房子、雪橇还在加载…</div>
+    <style>
+      #phase2-status {
+        position: fixed;
+        left: 12px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 58px);
+        z-index: 39;
+        font-size: 11px;
+        letter-spacing: .06em;
+        color: rgba(235, 240, 255, .75);
+        background: rgba(4, 7, 20, .55);
+        border: 1px solid rgba(255, 233, 168, .25);
+        border-radius: 999px;
+        padding: 5px 10px;
+        pointer-events: none;
+      }
+      #phase2-status[hidden] { display: none; }
+    </style>
 
     <script>
       /* 离线缓存：只在正式部署域名（*.pages.dev）下注册 Service Worker，
@@ -684,16 +706,30 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
           controls.snapDistance(portrait ? 34 : 18.6);
           controls.setTargetY(portrait ? 3.0 : 3.6);
           camera.updateProjectionMatrix();
+          /* 供自动化测试读当前构图（横竖屏切换后距离/注视点是否同步） */
+          window.__frameState = { portrait: portrait, fov: camera.fov, dist: portrait ? 34 : 18.6, targetY: portrait ? 3.0 : 3.6 };
         }
         frameCamera();
         var composer = null;   /* 辉光合成器在场景搭完后创建，resize 时一并更新 */
         window.addEventListener('resize', function () {
+          /* GPT 评审 P1：resize 只改 FOV/画布，不同步距离与注视点，
+             横竖屏切换后主体会偏移。这里复用 frameCamera：只有横竖屏
+             状态翻转（aspect 跨过 0.8）时才重算距离/注视点；同一朝向
+             内只改尺寸不重置，避免用户缩放后一改窗口尺寸就被弹回
+             默认距离。composer 尺寸两种情况都同步更新 */
+          var wasPortrait = window.__frameState ? window.__frameState.portrait : null;
           var w = container.clientWidth, h = container.clientHeight;
-          renderer.setSize(w, h);
+          var nowPortrait = (w / h) < 0.8;
+          if (wasPortrait === null || wasPortrait !== nowPortrait) {
+            frameCamera();
+          } else {
+            renderer.setSize(w, h);
+            camera.aspect = w / h;
+            camera.fov = nowPortrait ? 72 : 42;
+            camera.updateProjectionMatrix();
+            window.__frameState = { portrait: nowPortrait, fov: camera.fov, dist: window.__frameState.dist, targetY: window.__frameState.targetY };
+          }
           if (composer) composer.setSize(w, h);
-          camera.aspect = w / h;
-          camera.fov = camera.aspect < 0.8 ? 72 : 42;   /* 和 frameCamera 的竖屏取景一致：横竖屏切换时视场角跟着换 */
-          camera.updateProjectionMatrix();
         });
 
         setStep('正在点亮灯光…');
@@ -775,31 +811,55 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
         var gltfLoader = null;
         try { gltfLoader = new THREE.GLTFLoader(); }
         catch (e) { gltfLoader = null; if (window.console) console.warn('模型加载器没能启动：', e); }
+        /* GPT 评审 P1：原来超时只让 Promise 返回 null，底层请求还在
+           后台继续跑，弱网下重试还会再发一份、同一资源并发下载。
+           现在改成 fetch + AbortController + GLTFLoader.parse：超时
+           就真的取消请求；同一 URL 正在下载时后来者共用同一个
+           in-flight Promise，不重复发请求；请求结束（成功/失败/
+           超时）后从表里清掉，重试才发新请求。本页 GLB 贴图全嵌在
+           文件里，parse 时不需要外部资源路径。 */
+        var glbInflight = {};
+        window.__glbFetchCount = {};   /* 供自动化测试数同一 URL 实际发了几次请求 */
         function loadGLB(url, timeoutMs) {
-          return new Promise(function (resolve) {
+          if (glbInflight[url]) return glbInflight[url];
+          var p = new Promise(function (resolve) {
             if (!gltfLoader) { resolve(null); return; }
-            /* 超时兜底：手机网络卡住时单个模型请求可能既不成功也不报错，
-               一直 await 下去整个场景就不出画面（加载层永远转、像白屏）；
-               超时就按加载失败处理，其余模型和场景照常搭起来 */
-            var done = false;
+            var ctrl = null;
+            try { ctrl = new AbortController(); } catch (e) { ctrl = null; }
             var timer = setTimeout(function () {
-              if (!done) { done = true; if (window.console) console.warn('模型加载超时：' + url); resolve(null); }
+              if (window.console) console.warn('模型加载超时，已取消请求：' + url);
+              try { if (ctrl) ctrl.abort(); } catch (e) {}
             }, timeoutMs || 25000);
-            try {
-              gltfLoader.load(url, function (g) {
-                if (!done) { done = true; clearTimeout(timer); resolve(g); }
-              }, undefined, function (err) {
-                if (!done) {
-                  done = true; clearTimeout(timer);
-                  if (window.console) console.warn('模型加载失败：' + url, err);
-                  resolve(null);   /* 单个模型失败不拖垮整页，其余照常显示 */
-                }
+            window.__glbFetchCount[url] = (window.__glbFetchCount[url] || 0) + 1;
+            var fetchOpts = ctrl ? { signal: ctrl.signal } : {};
+            fetch(url, fetchOpts).then(function (res) {
+              if (!res.ok) throw new Error('HTTP ' + res.status);
+              return res.arrayBuffer();
+            }).then(function (buf) {
+              return new Promise(function (res2, rej2) {
+                try {
+                  if (gltfLoader.parseAsync) {
+                    gltfLoader.parseAsync(buf, '').then(res2, rej2);
+                  } else {
+                    gltfLoader.parse(buf, '', res2, rej2);
+                  }
+                } catch (e) { rej2(e); }
               });
-            } catch (e) {
-              if (!done) { done = true; clearTimeout(timer); resolve(null); }
-            }
+            }).then(function (g) {
+              clearTimeout(timer);
+              resolve(g);
+            }).catch(function (err) {
+              clearTimeout(timer);
+              if (window.console) console.warn('模型加载失败：' + url, err);
+              resolve(null);   /* 单个模型失败不拖垮整页，其余照常显示 */
+            });
           });
+          glbInflight[url] = p;
+          /* 结算后清掉 in-flight 记录：下一次调用（重试）才发新请求 */
+          p.then(function () { if (glbInflight[url] === p) delete glbInflight[url]; });
+          return p;
         }
+        window.__testLoadGLB = loadGLB;   /* 供自动化测试复用同一加载路径 */
         var modelFiles = {
           fir: 'assets/snowy-fir.glb',
           cottage: 'assets/snowy-cottage.glb',
@@ -1911,12 +1971,33 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
            树要等第二阶段在背后慢慢补——首帧必须等树到位，不拿空场当成品。
            树一直不到位时加载层继续转，看门狗 60 秒会亮出重试按钮 */
         var loaderGone = false;
+        var phase2Done = false;   /* 第二阶段（房子/雪橇/驯鹿）是否补完，供加载状态用 */
+        window.__phase2Done = false;
+        function updatePhase2Status() {
+          var st = document.getElementById('phase2-status');
+          if (!st) return;
+          if (!loaderGone) { st.hidden = true; return; }
+          if (phase2Done) {
+            var missing = ['cottage', 'toyShop', 'bakery', 'sleigh', 'reindeer'].filter(function (k) { return !MODELS[k]; });
+            if (missing.length) {
+              st.textContent = '有模型没加载出来（' + missing.length + ' 个），刷新可重试';
+              st.hidden = false;
+              setTimeout(function () { st.hidden = true; }, 6000);
+            } else {
+              st.hidden = true;
+            }
+            return;
+          }
+          st.textContent = '房子、雪橇还在加载…';
+          st.hidden = false;
+        }
         function maybeDismissLoader() {
           if (loaderGone) return;
           if (!firstFrameDone) return;
           if (!mainTreeBuilt) { setStep('圣诞树还在路上，马上就到…'); return; }
           loaderGone = true;
           window.__sceneReady = true;   /* 给加载看门狗的信号：带树的画面已出来 */
+          updatePhase2Status();
           if (loaderEl) {
             loaderEl.classList.add('done');
             setTimeout(function () { if (loaderEl.parentNode) loaderEl.parentNode.removeChild(loaderEl); }, 800);
@@ -1957,11 +2038,15 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
             (scene.userData.twinkleMats || []).forEach(function (m, i) {
               m.emissiveIntensity = 2.0 + Math.sin(t * 3.1 + i * 1.9) * 0.55;
             });
-            /* 网友装扮代码注册的动画回调：单个跑坏了只摘掉它自己 */
-            var uaf = scene.userData.userAnimFns || [];
-            for (var ui = uaf.length - 1; ui >= 0; ui--) {
-              try { uaf[ui](t, dt); } catch (e) { uaf.splice(ui, 1); }
-            }
+            /* 网友装扮代码注册的动画回调：预览与公共装扮分开存、
+               分开跑（GPT 评审 P1：原来共用一个数组，清空预览会
+               把公共动画也清掉）。单个跑坏了只摘掉它自己 */
+            [['previewAnimFns'], ['approvedAnimFns']].forEach(function (pair) {
+              var list = scene.userData[pair[0]] || [];
+              for (var ui = list.length - 1; ui >= 0; ui--) {
+                try { list[ui](t, dt); } catch (e) { list.splice(ui, 1); }
+              }
+            });
             if (scene.userData.stars) {
               scene.userData.stars.material.opacity = 0.82 + Math.sin(t * 0.8) * 0.14;
             }
@@ -2008,6 +2093,9 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
             try { buildKids(); } catch (e) {}
             shadowDone = false;
           } catch (e) { if (window.console) console.warn('第二阶段补加载没完成：', e); }
+          phase2Done = true;
+          window.__phase2Done = true;
+          updatePhase2Status();
         })();
 
         /* ================= 网友装扮：贴代码 → 本机预览 → 提交 =================
@@ -2027,34 +2115,89 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
           var group = new THREE.Group();
           group.name = 'userDecor';
           scene.add(group);
-          scene.userData.userAnimFns = [];
+          var approvedGroup = new THREE.Group();
+          approvedGroup.name = 'approvedDecor';
+          scene.add(approvedGroup);
+          /* GPT 评审 P1：预览动画与公共装扮动画分开存、分开跑。
+             以前共用 scene.userData.userAnimFns，清空预览会把公共
+             动画也清掉；现在预览进 previewAnimFns、已审的进
+             approvedAnimFns，主循环两个都跑（见 animate()），
+             clearDecor 只清预览那一份 */
+          scene.userData.previewAnimFns = [];
+          scene.userData.approvedAnimFns = [];
           /* 接口往哪个组里放东西：本机预览放 group，公共点子放
-             approvedGroup（见下面 runApproved），靠这个变量切换 */
+             approvedGroup（见下面 runApproved），靠这两个变量切换 */
           var decorTarget = group;
+          var animTarget = 'preview';
+          var runBudget = null;   /* 本次 runCode 的预算：{ created: 已建物件数 } */
+          /* ============ 沙盒安全边界（GPT 评审 P0，2026-12-13 实测确认） ============
+             原实现把原生 Math 对象和普通 JS 函数（ornament 等）直接
+             交给解释器，投稿代码用 Math.sin.constructor / 
+             ornament.constructor 就能拿到 Function 再执行任意 JS，
+             实测已验证（repro_p0.py，两条路都打通）。
+             现在解释器里不再出现任何原生对象/原生函数：
+             - 接口函数、Math 函数都包一层 { __safeFn }，只能被调用，
+               不能读属性（.constructor/.prototype 一律拒绝）；
+             - ornament/bulb/gift 返回的不是 Mesh 本体，而是
+               { __decorObj } 包装，只许读 position/rotation/scale，
+               再往里只许读写 x/y/z 三个数字；
+             - Math 只给一个白名单对象：PI/E 两个数 + sin/cos 等纯
+               数值函数（同样包成 __safeFn），没有 random 之外的
+               任何原生对象；
+             - 所有成员读写都走下面的白名单分派，constructor /
+               prototype / __proto__ 等危险属性名在任何对象上都拒绝，
+               不靠字符串过滤——解释器根本不把原生值交出去 */
+          var DANGEROUS_PROPS = { constructor: 1, prototype: 1, __proto__: 1, __defineGetter__: 1, __defineSetter__: 1, __lookupGetter__: 1, __lookupSetter__: 1, caller: 1, callee: 1, arguments: 1 };
+          function safeFn(fn, name) { return { __safeFn: true, name: name || 'fn', fn: fn }; }
+          function decorHandle(target, kind) { return { __decorObj: true, kind: kind, target: target }; }
+          function vec3Handle(v) { return { __vec3: true, target: v }; }
+          function checkPropName(p, line) {
+            if (typeof p !== 'string' && typeof p !== 'number') throw makeError(line, '属性名只能是文字或数字');
+            var s = String(p);
+            if (DANGEROUS_PROPS[s]) throw makeError(line, '不允许访问属性：' + s);
+            return s;
+          }
+          function clampNum(v, lo, hi, def) {
+            var n = Number(v);
+            if (!isFinite(n)) return def;
+            return Math.max(lo, Math.min(hi, n));
+          }
+          function countCreated(n) {
+            if (!runBudget) return;
+            runBudget.created += n;
+            if (runBudget.created > 400) throw makeError(0, '装扮物件太多，已停下（一次最多 400 个）');
+          }
+          var safeMath = { PI: Math.PI, E: Math.E };
+          ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'sqrt', 'abs', 'floor', 'ceil', 'round', 'min', 'max', 'pow', 'random'].forEach(function (n) {
+            safeMath[n] = safeFn(Math[n], 'Math.' + n);
+          });
           function dConeR(y) { return Math.max(0.25, 3.05 * (1 - (y - 1.5) / 5.9)); }
           function col(c) { return new THREE.Color(c === undefined ? 0xff3355 : c); }
           var api = {
             ornament: function (x, y, z, color, size) {
-              var m = new THREE.Mesh(new THREE.SphereGeometry(size || 0.14, 16, 12),
+              countCreated(1);
+              var m = new THREE.Mesh(new THREE.SphereGeometry(clampNum(size || 0.14, 0.02, 1, 0.14), 16, 12),
                 new THREE.MeshStandardMaterial({ color: col(color), roughness: 0.18, metalness: 0.85, envMapIntensity: 1.25 }));
-              m.position.set(x || 0, y === undefined ? 3 : y, z || 0);
+              m.position.set(clampNum(x || 0, -30, 30, 0), clampNum(y === undefined ? 3 : y, 0, 20, 3), clampNum(z || 0, -30, 30, 0));
               m.castShadow = true;
               decorTarget.add(m);
-              return m;
+              return decorHandle(m, 'ornament');
             },
             bulb: function (x, y, z, color) {
+              countCreated(1);
               var c = col(color === undefined ? 0xffc46b : color);
               var m = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8),
                 new THREE.MeshStandardMaterial({ color: 0x181818, emissive: c, emissiveIntensity: 2.2, roughness: 0.4 }));
-              m.position.set(x || 0, y === undefined ? 3 : y, z || 0);
+              m.position.set(clampNum(x || 0, -30, 30, 0), clampNum(y === undefined ? 3 : y, 0, 20, 3), clampNum(z || 0, -30, 30, 0));
               var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
               sp.scale.set(0.4, 0.4, 1);
               m.add(sp);
               decorTarget.add(m);
-              return m;
+              return decorHandle(m, 'bulb');
             },
             gift: function (x, z, color, size) {
-              var s = size || 0.7;
+              countCreated(3);
+              var s = clampNum(size || 0.7, 0.2, 2, 0.7);
               var g = new THREE.Group();
               var body = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.72, s),
                 new THREE.MeshStandardMaterial({ color: col(color), roughness: 0.85, metalness: 0 }));
@@ -2063,25 +2206,30 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
               var r1 = new THREE.Mesh(new THREE.BoxGeometry(s * 1.04, s * 0.8, s * 0.16), ribM); r1.position.y = s * 0.4;
               var r2 = new THREE.Mesh(new THREE.BoxGeometry(s * 0.16, s * 0.8, s * 1.04), ribM); r2.position.y = s * 0.4;
               g.add(body); g.add(r1); g.add(r2);
-              g.position.set(x || 0, groundH(x || 0, z || 0), z || 0);
+              var gx = clampNum(x || 0, -30, 30, 0), gz = clampNum(z || 0, -30, 30, 0);
+              g.position.set(gx, groundH(gx, gz), gz);
               decorTarget.add(g);
-              return g;
+              return decorHandle(g, 'gift');
             },
             spiralLights: function (turns, color) {
               var c = color === undefined ? 0xffc46b : color;
-              var n = Math.max(8, Math.round((turns || 2) * 36));
+              var t = clampNum(turns || 2, 0.5, 10, 2);
+              var n = Math.max(8, Math.min(360, Math.round(t * 36)));
               var out = [];
               for (var i = 0; i < n; i++) {
                 var f = i / n;
                 var y = 2.0 + f * 4.4;
-                var a = f * (turns || 2) * Math.PI * 2;
+                var a = f * t * Math.PI * 2;
                 var r = dConeR(y) + 0.08;
                 out.push(api.bulb(Math.cos(a) * r, y, Math.sin(a) * r, c));
               }
               return out;
             },
             animate: function (fn) {
-              if (typeof fn === 'function') scene.userData.userAnimFns.push(fn);
+              if (typeof fn !== 'function') return;
+              var list = animTarget === 'approved' ? scene.userData.approvedAnimFns : scene.userData.previewAnimFns;
+              if (list.length >= 8) throw makeError(0, '动画回调太多，已停下（一次最多 8 个）');
+              list.push(fn);
             }
           };
           codeEl.value = [
@@ -2097,9 +2245,25 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
             '  b.position.y = 3.4 + Math.sin(t * 2) * 0.25;',
             '});'
           ].join('\n');
+          function disposeDecor(obj) {
+            /* 清预览要真释放：几何体/材质不 dispose，重复点“运行”
+               会一直吃内存。贴图 glowTexture 是共用的，只 dispose
+               材质、不碰贴图 */
+            obj.traverse(function (o) {
+              if (o.geometry && o.geometry.dispose) o.geometry.dispose();
+              var mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+              mats.forEach(function (m) { if (m && m.dispose) m.dispose(); });
+            });
+          }
           function clearDecor() {
-            while (group.children.length) group.remove(group.children[0]);
-            scene.userData.userAnimFns.length = 0;
+            /* 只清本机预览：组里东西 + 预览动画回调。公共装扮
+               （approvedGroup / approvedAnimFns）一点不动 */
+            while (group.children.length) {
+              var c = group.children[0];
+              group.remove(c);
+              disposeDecor(c);
+            }
+            scene.userData.previewAnimFns.length = 0;
           }
           btn.addEventListener('click', function () { panel.hidden = !panel.hidden; });
           document.getElementById('decor-clear').addEventListener('click', function () {
@@ -2112,8 +2276,12 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
              而是被下面的小型解释器逐词逐句解析着跑：只认变量声明、
              赋值、函数调用、成员读写（b.position.y）、四则与比较
              运算、if / for、function(t){...} 回调和 Math——只能碰
-             五个接口，接口之外的东西一概够不着；语法或运行出错都
-             带着行号报回来，死循环有步数上限拦停 */
+             五个接口，接口之外的东西一概够不着。安全边界见上面
+             DANGEROUS_PROPS / readMember / writeMember / callValue：
+             原生对象、原生函数、constructor/prototype/__proto__
+             一律到不了用户代码手里；语法或运行出错都带着行号报
+             回来，死循环有步数上限拦停，物件数、动画回调数、
+             代码长度、调用深度也都有上限 */
           function makeError(line, msg) {
             var e = new Error(msg);
             e.userLine = line || 0;
@@ -2392,13 +2560,61 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
             }
             scope.vars[name] = val;
           }
+          /* 成员读写白名单分派：解释器里任何值都不能直接 o[p]。
+             能读/能写的只有这几类，其余一律拒绝——原生对象、原生
+             函数、原型链上的东西根本到不了用户代码手里 */
+          function readMember(o, p, line) {
+            var name = checkPropName(p, line);
+            if (o === null || o === undefined) throw makeError(line, '读不到属性（前面的东西是空的）');
+            if (o.__safeFn || o.__interpFn) throw makeError(line, '函数不能读属性');
+            if (o.__decorObj) {
+              if (name === 'position' || name === 'rotation' || name === 'scale') return vec3Handle(o.target[name]);
+              throw makeError(line, '这个物件只能读 position / rotation / scale');
+            }
+            if (o.__vec3) {
+              if (name === 'x' || name === 'y' || name === 'z') return o.target[name];
+              throw makeError(line, '位置只能读 x / y / z');
+            }
+            if (o === safeMath) {
+              if (Object.prototype.hasOwnProperty.call(safeMath, name)) return safeMath[name];
+              throw makeError(line, 'Math 没有这个东西：' + name);
+            }
+            if (Array.isArray(o)) {
+              if (name === 'length') return o.length;
+              if (/^(0|[1-9][0-9]*)$/.test(name)) return o[Number(name)];
+              throw makeError(line, '数组只能读下标和 length');
+            }
+            if (typeof o === 'string') {
+              if (name === 'length') return o.length;
+              if (/^(0|[1-9][0-9]*)$/.test(name)) return o[Number(name)];
+              throw makeError(line, '文字只能读下标和 length');
+            }
+            throw makeError(line, '这个东西不能读属性');
+          }
+          function writeMember(o, p, val, line) {
+            var name = checkPropName(p, line);
+            if (o === null || o === undefined) throw makeError(line, '写不了属性（前面的东西是空的）');
+            if (o.__safeFn || o.__interpFn || o.__decorObj || o === safeMath) throw makeError(line, '这个东西不能写属性');
+            if (o.__vec3) {
+              if (name === 'x' || name === 'y' || name === 'z') {
+                if (typeof val !== 'number' || !isFinite(val)) throw makeError(line, '位置只能写数字');
+                o.target[name] = Math.max(-100, Math.min(100, val));
+                return;
+              }
+              throw makeError(line, '位置只能写 x / y / z');
+            }
+            if (Array.isArray(o)) {
+              if (/^(0|[1-9][0-9]*)$/.test(name)) { o[Number(name)] = val; return; }
+              throw makeError(line, '数组只能写下标');
+            }
+            throw makeError(line, '这个东西不能写属性');
+          }
           function readTarget(t, scope, state) {
             if (t.k === 'id') return lookupVar(scope, t.name, t.line);
             if (t.k === 'member') {
               var o = evalExpr(t.obj, scope, state);
               var p = t.computed ? evalExpr(t.propExpr, scope, state) : t.prop;
-              if (o === null || o === undefined) throw makeError(t.line, '读不到属性（前面的东西是空的）');
-              return o[p];
+              return readMember(o, p, t.line);
             }
             throw makeError(t.line, '这个位置不能赋值');
           }
@@ -2407,8 +2623,8 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
             if (t.k === 'member') {
               var o = evalExpr(t.obj, scope, state);
               var p = t.computed ? evalExpr(t.propExpr, scope, state) : t.prop;
-              if (o === null || o === undefined) throw makeError(t.line, '写不了属性（前面的东西是空的）');
-              o[p] = val; return;
+              writeMember(o, p, val, t.line);
+              return;
             }
             throw makeError(t.line, '这个位置不能赋值');
           }
@@ -2460,6 +2676,11 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
           function evalExpr(e, scope, state) {
             switch (e.k) {
               case 'num': case 'str': case 'lit': return e.v;
+              /* 赋值语句的值包在 { k:'expr' } 里（parseExprOrAssign 的
+                 包装）：原来这里缺这一支，赋值永远拿到 undefined，
+                 示例里 b.position.y = ... 写进去的是 undefined、
+                 小球浮动根本没生效，只是没报错所以没人发现 */
+              case 'expr': return evalExpr(e.expr, scope, state);
               case 'arr': {
                 var out = [];
                 for (var ai = 0; ai < e.items.length; ai++) out.push(evalExpr(e.items[ai], scope, state));
@@ -2511,37 +2732,55 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
           }
           function callValue(fn, args, node, state) {
             if (fn && fn.__interpFn) {
+              /* 递归深度上限：自己调自己写深了会爆栈，先拦停 */
+              if ((state.depth || 0) >= 50) throw makeError(node.line, '调用嵌套太深，已停下');
               var child = { vars: {}, parent: fn.scope };
               fn.params.forEach(function (p, i) { child.vars[p] = args[i]; });
-              var r = execBlock(fn.body, child, state);
+              state.depth = (state.depth || 0) + 1;
+              try {
+                var r = execBlock(fn.body, child, state);
+              } finally {
+                state.depth = (state.depth || 0) - 1;
+              }
               return r && r.__ret ? r.v : undefined;
             }
-            if (typeof fn === 'function') {
+            if (fn && fn.__safeFn) {
+              /* 只有包过的宿主函数能调：原生函数值永远到不了这里，
+                 即使哪天有值漏出来，typeof function 也调不动它 */
               var wrapped = args.map(function (a) {
                 if (a && a.__interpFn) {
+                  /* 动画回调的预算跨帧累计：同一份 cbState 跟着回调
+                     走，步数用完就抛错，动画循环会把这条回调摘掉，
+                     不会每帧重置成满额再跑 */
+                  var cbState = { steps: 0, depth: 0, line: a.line || 0 };
                   return function () {
-                    /* 每帧回调单独一份步数预算，跑坏了被动画循环摘掉 */
-                    return callValue(a, Array.prototype.slice.call(arguments), node, { steps: 0, line: a.line || 0 });
+                    return callValue(a, Array.prototype.slice.call(arguments), node, cbState);
                   };
                 }
                 return a;
               });
-              return fn.apply(null, wrapped);
+              return fn.fn.apply(null, wrapped);
             }
             throw makeError(node.line, '这不是一个能调用的函数');
           }
-          function runCode(code, targetGroup) {
+          function runCode(code, targetGroup, isApproved) {
+            /* 代码长度上限：太长不跑，免得解析本身拖垮页面 */
+            if (typeof code !== 'string' || code.length > 20000) {
+              return { ok: false, msg: '代码太长了（最多 20000 字）' };
+            }
             decorTarget = targetGroup;
+            animTarget = isApproved ? 'approved' : 'preview';
+            runBudget = { created: 0 };
             try {
               var prog = parseProgram(tokenize(code));
               var globalScope = { vars: {}, parent: null };
-              globalScope.vars.ornament = api.ornament;
-              globalScope.vars.bulb = api.bulb;
-              globalScope.vars.gift = api.gift;
-              globalScope.vars.spiralLights = api.spiralLights;
-              globalScope.vars.animate = api.animate;
-              globalScope.vars.Math = Math;
-              execBlock(prog, globalScope, { steps: 0, line: 1 });
+              globalScope.vars.ornament = safeFn(api.ornament, 'ornament');
+              globalScope.vars.bulb = safeFn(api.bulb, 'bulb');
+              globalScope.vars.gift = safeFn(api.gift, 'gift');
+              globalScope.vars.spiralLights = safeFn(api.spiralLights, 'spiralLights');
+              globalScope.vars.animate = safeFn(api.animate, 'animate');
+              globalScope.vars.Math = safeMath;
+              execBlock(prog, globalScope, { steps: 0, depth: 0, line: 1 });
               return { ok: true };
             } catch (e) {
               if (e && e.isUserCodeError) {
@@ -2550,6 +2789,8 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
               return { ok: false, msg: '出错：' + (e && e.message ? e.message : String(e)) };
             } finally {
               decorTarget = group;
+              animTarget = 'preview';
+              runBudget = null;
             }
           }
           document.getElementById('decor-run').addEventListener('click', function () {
@@ -2594,14 +2835,12 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
              APPROVED_SOURCES 就是「已经审过、合进本页源码」的代码清单：
              本页打开时逐条用同一套沙盒跑进公共组，某条跑错了只跳过
              它自己、记进日志，不影响主场景和其他点子。这一轮清单先
-             留空，下一步由 GitHub 合并流程往里加 */
-          var approvedGroup = new THREE.Group();
-          approvedGroup.name = 'approvedDecor';
-          scene.add(approvedGroup);
+             留空，下一步由 GitHub 合并流程往里加。公共组 approvedGroup
+             在 decorate 开头已建好（与预览组分开），这里不再重建 */
           var approvedSkipped = [];
           function runApproved(list) {
             (list || []).forEach(function (item, idx) {
-              var r = runCode(item.code, approvedGroup);
+              var r = runCode(item.code, approvedGroup, true);
               if (!r.ok) {
                 approvedSkipped.push({ index: idx, name: item.name || '', msg: r.msg });
                 if (window.console) console.warn('公共点子第 ' + (idx + 1) + ' 条跑出错，已跳过：', r.msg);
@@ -2622,6 +2861,20 @@ animate(function(t){ ... }) 让东西动起来，t 是秒
           }
           var APPROVED_SOURCES = [];   /* 已审过、合进本页源码的代码（下一步由 GitHub 合并 + 重新部署往里加） */
           runApproved(APPROVED_SOURCES);
+          /* 供自动化测试读预览/公共两组的物件数与动画回调数；
+             __testRunApproved 供测试注入一条已审点子，走同一条
+             runCode(approved) 路径，不经过任何别的通道 */
+          window.__decorInfo = function () {
+            return {
+              previewObjects: group.children.length,
+              approvedObjects: approvedGroup.children.length,
+              previewAnims: (scene.userData.previewAnimFns || []).length,
+              approvedAnims: (scene.userData.approvedAnimFns || []).length
+            };
+          };
+          window.__testRunApproved = function (code) {
+            return runCode(code, approvedGroup, true);
+          };
         })();
         }
         init().catch(function (err) {

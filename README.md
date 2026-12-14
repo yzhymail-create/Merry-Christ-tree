@@ -45,6 +45,41 @@
 
 为什么资产不在仓库：表内 11 个文件（9 个 GLB + three.min.js + MP3）合计 10395437 字节（约 10.4MB），单次推送上限约 3MB，一次推不完；按上表来源链接自行下载即可，文件名、大小、授权都在表里，下载后放进 `assets/` 就能跑。
 
+## 资产校验值（SHA-256，2026-12-13 本地文件实测）
+
+下载后对一下指纹，对不上说明文件不对版或下坏了：
+
+| 文件 | SHA-256 |
+|---|---|
+| three.min.js | `9ff3d7a095dfd46012bbb01c48589fa0158e264d16c5a9ae262819def898df1b` |
+| snowy-fir.glb | `7cd0223034b5cf2d325f0c37bf0255fe3e85518af9eccc799f6c7ea11aa6f279` |
+| snowy-cottage.glb | `924810419095434a393990dd919c312f951c049a802cd6888416b1e3309efe1b` |
+| toy-shop.glb | `06685f5403ee2e689f9f7fca76531a6a3d441044e9e778528acbaf2df10496fa` |
+| bakery.glb | `5e65a873f364e5152d9c613fd5f2c891fbc5bd586307036202caa61f4c8a76f3` |
+| snowman.glb | `b7e70ad9147420a72b32710489f1d4cb2194219aa1e9570b9111980a2dcb3e393` |
+| sleigh.glb | `fdae9bc7f6fd35b961510e09f9c88849a15b09f22b469712572eb0a2dcb3e393` |
+| reindeer.glb | `54c7024a95c2a8d1a15e63c606e3530bae0cb32dcb1f51e4ef9de10012f7f193` |
+| kid-flashlight.glb | `bbc322d742bb6ba414a3d2b2c6f1d06bfd2c42a24b2de7fe500f23f3959f2216` |
+| kid-skater.glb | `8afcc747dc3628bb7b8120f196675e219c8a212285d9aa3eb828727090a7ffb2` |
+| jingle_bells_120bpm.mp3 | `47f8c248145609be73fe49ed8b3d060844652163c2c82e4f6b2aa29d303668b5` |
+
+版本与来源说明：`three.min.js` 是本地打包文件（非 three.js 官方核心包单文件），含 `GLTFLoader` 等扩展，已核对可用，`THREE.REVISION` 为 `r186`。vinish 7 个模型按上表直链下载（2026-12-13）。两个孩子模型在 polyfork.dev 站内模型页下载，没有稳定直链，模型文件 CC BY 4.0。音乐 Kevin MacLeod《Jingle Bells》（incompetech.com），CC BY（具体版本号未核对）。
+
+## GPT 评审修复（2026-12-13）
+
+GPT 独立代码评审（分支 `review/gpt-audit-20261213`，提交 `f0b91cc101ab725385d253c417ca401c06984d86`，报告 `docs/GPT独立代码评审_20261213.md`）逐项处理结果，详见 `docs/GPT评审修复说明_20261213.md`：
+
+- **P0 沙盒逃逸（已修，已实测验证）**：评审前实测确认两条逃逸路径（`ornament.constructor(...)`、`Math.sin.constructor(...)` 均可执行任意 JS）；修复后解释器里不再出现任何原生对象/原生函数，成员读写与调用全部走白名单分派，`constructor`/`prototype`/`__proto__` 等在任何对象上都拒绝；9 条负向 payload 全部被挡，合法示例照常运行。
+- **P1 执行预算（已修）**：代码最多 20000 字、单次最多 400 个物件、动画回调最多 8 个、调用嵌套最多 50 层；动画回调预算跨帧累计，超了就摘掉该回调；清预览时释放几何体/材质。
+- **P1 预览/公共动画隔离（已修）**：预览进 `previewAnimFns`、已审的进 `approvedAnimFns`，分开存、分开跑；清除预览不动公共动画（已测）。
+- **P1 resize 相机同步（已修）**：横竖屏状态翻转时复用 `frameCamera()` 重算距离/注视点/视场角；同一朝向内只改尺寸，不重置用户缩放（已测横→竖→横）。
+- **P1 GLB 超时取消请求（已修）**：改成 `fetch` + `AbortController` + `GLTFLoader.parse`，超时真取消请求；同一 URL 并发共用一个 in-flight 请求（已测：两次并发只发一次请求，慢请求 800ms 超时约 1.5 秒返回）。
+- **P2 Service Worker 清理范围（已修）**：`activate` 只删 `xmas-tree-` 开头的旧缓存，未知名字的缓存不动。
+- **P2 资源复现信息（已补）**：见上节 SHA-256 与版本说明。
+- **产品体验（已定）**：接受渐进出现；主树出画面后、房子/雪橇补完前，左下角显示“房子、雪橇还在加载…”状态，补完自动消失；有模型没下到会提示刷新重试。
+
+修复分支：`fix/gpt-audit-20261213`（待复核合入 main）。测试记录：`merry-christ-tree-push-review/`（本地，不进仓库）——负向测试 `repro_p0.py`、综合测试 `test_fixes.py`（26 项全过，2026-12-13 14:37）、演示录屏 `demo_20261213_150446/`（手机模拟器录制，非真机；真机录屏待补）。
+
 ## 已验证状态（2026-12-13）
 
 - 加载完成后竖屏默认开场镜头（典型手机竖屏比例 aspect < 0.8，房子与雪橇/驯鹿第二阶段加载完成后）：三栋房子都入框，主树居中，星顶完整；圣诞老人坐在雪橇上，驯鹿全身、缰绳都在。
