@@ -285,7 +285,7 @@ function buildPanel(){
      '<button data-mode="place">挂件</button><button data-mode="build">拼一个</button>'+
      '<button data-mode="color">配色</button><button data-mode="mine">我的</button>'+
      (adminSession?'<button data-mode="admin">管理</button>':"")+'</div>'+
-   '<div id="cc-body"></div><div class="cc-msg" id="cc-msg"></div>'+
+   '<div id="cc-body"></div><div class="cc-msg" id="cc-msg"></div>';
   document.body.appendChild(panel);
   var bar=document.createElement("div"); bar.id="cc-placebar"; bar.hidden=true; // R-025 底部大按钮常驻可见
   document.body.appendChild(bar);
@@ -401,18 +401,18 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
   var bar=$("cc-placebar"); if(!bar) return;
   bar.hidden=false;
   bar.innerHTML=
-   '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点树上任意位置，挂件就移到那里</div>'+
+   '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点任意位置，它就移到那里</div>'+
    '<div class="cc-pstatus" id="cc-pstatus"></div>'+
    (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选）">')+
    '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm">挂到树上</button>'+
    '<button class="cc-btn big" id="cc-pmove">换位置</button>'+
    '<button class="cc-btn big" id="cc-pcancel">取消</button></div>'+
-   '<button class="cc-zonelink" id="cc-pzone">改放雪地</button>'; // R-026
+   '<div class="cc-prow"><button class="cc-btn big cc-zone on" id="cc-ztree">放树上</button>'+
+   '<button class="cc-btn big cc-zone" id="cc-zground">放地上</button></div>';
   $("cc-pcancel").addEventListener("click",function(){stopPlace(); if(panel)panel.hidden=false;});
-  $("cc-pzone").addEventListener("click",function(){
-    placeCtx.zone=placeCtx.zone==="tree"?"ground":"tree";
-    if(placeCtx.zone==="ground"){placeCtx.x=5.6;placeCtx.z=3.2;}
-    syncPlaceBar(); updateGhost(); });
+  $("cc-ztree").addEventListener("click",function(){ placeCtx.zone="tree"; syncPlaceBar(); updateGhost(); });
+  $("cc-zground").addEventListener("click",function(){ placeCtx.zone="ground";
+    placeCtx.x=5.6; placeCtx.z=3.2; syncPlaceBar(); updateGhost(); });
   $("cc-pmove").addEventListener("click",function(){ // 换个位置：无效时吸附最近合法，有效时换一处
     if(!placeCtx.valid){ var nv=nearestValid(design,placeCtx);
       if(nv){Object.assign(placeCtx,nv);updateGhost();} else msg("附近没有合法位置，点树上别处试试",true);
@@ -430,8 +430,10 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
     if(nv0){Object.assign(placeCtx,nv0);updateGhost();} }
 }
 function syncPlaceBar(){ // R-025 大按钮文案随区域变
-  var z=$("cc-pzone"), c=$("cc-pconfirm"); if(!placeCtx) return;
-  if(z) z.textContent=placeCtx.zone==="tree"?"改放雪地":"改挂树上";
+  var c=$("cc-pconfirm"); if(!placeCtx) return;
+  var zt=$("cc-ztree"), zg=$("cc-zground");
+  if(zt) zt.classList.toggle("on",placeCtx.zone==="tree");
+  if(zg) zg.classList.toggle("on",placeCtx.zone==="ground");
   if(c) c.textContent=placeCtx.moveId?"就放这里":(placeCtx.zone==="tree"?"挂到树上":"放到雪地");
 }
 function updateGhost(){
@@ -552,7 +554,7 @@ function renderBuildTab(){
    '<div id="cc-build-ctl"></div>'+
    '<div class="cc-row"><label>名字</label><input type="text" id="cc-bname" maxlength="16" placeholder="可不填，随便玩" value="'+esc(build.name)+'"></div>'+
    '<div class="cc-row"><label>祝福</label><input type="text" id="cc-bbless" maxlength="30" placeholder="可选，30字内" value="'+esc(build.blessing)+'"></div>'+
-   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">拼好了，挂到树上</button>'+
+   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">拼好了，去放置</button>'+
    '<button class="cc-btn" id="cc-bnew">重新拼</button></div>';
   b.querySelectorAll("[data-part]").forEach(function(btn){
     btn.addEventListener("click",function(){ addPart(btn.dataset.part); }); });
@@ -666,7 +668,7 @@ function submitBuild(){
     var newId=d.design.id;
     localStorage.removeItem("cc_draft"); build=null;
     return refreshAll("","new",0).then(function(){
-      msg("拼好了！点树上位置，再点「挂到树上」。");
+      msg("拼好了！选放树上还是放地上，点位置再确认。");
       startPlace(newId,null); });
   }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message+"（草稿已保存，改完再提交）",true); }); // R-111
