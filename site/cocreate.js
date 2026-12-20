@@ -325,7 +325,8 @@ function paintThumbs(list){
 /* ===== 玩法一：摆放（R-040~R-044） ===== */
 var libQ="",libSort="new",libPage=0;
 function renderPlaceTab(){ // R-026 第一屏只有挂件和「挂这个」
-  $("cc-body").innerHTML='<div id="cc-lib"></div>';
+  if(panel) panel.classList.remove("cc-buildmode","cc-compact");
+  $("cc-body").innerHTML='<div id="cc-lib"><p class="cc-small">挂件加载中…</p></div>';
   refreshLib();
 }
 function refreshLib(){
