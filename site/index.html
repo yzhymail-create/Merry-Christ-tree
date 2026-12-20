@@ -1965,21 +1965,7 @@
             lampSnow.position.y = 0;
             lampSnow.receiveShadow = true;
             g.add(lampSnow);
-            if (s.light) {
-              /* 路灯向下打 SpotLight，在雪地上投出一片暖光斑；
-                 软件渲染环境下跳过聚光灯本体、保留光斑贴图（同小屋窗光的处理） */
-              if (!softGL) {
-                var spot = new THREE.SpotLight(0xffaa44, 55, 13, 0.62, 0.85, 1.6);
-                spot.position.y = 3.2;
-                spot.target.position.set(0, 0, 0);
-                g.add(spot); g.add(spot.target);
-              }
-              var pool = new THREE.Mesh(new THREE.CircleGeometry(1.55, 24),
-                new THREE.MeshBasicMaterial({ color: 0xffbe64, transparent: true, opacity: 0.19, blending: THREE.AdditiveBlending, depthWrite: false }));
-              pool.rotation.x = -Math.PI / 2;
-              pool.position.y = 0.035;
-              g.add(pool);
-            }
+            /* 路灯不打光、不投光斑（用户 2026-12-20 定） */
             g.position.set(s.x, groundH(s.x, s.z) - 0.03, s.z);   /* 按地形贴地 */
             scene.add(g);
           });
