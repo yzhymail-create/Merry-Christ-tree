@@ -1,0 +1,2458 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>圣诞树 3D</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+        background: #070b1e;
+        color: #f5f0dc;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #scene { position: fixed; inset: 0; touch-action: none; }
+      #scene canvas { display: block; }
+
+      .greeting {
+        position: fixed;
+        top: max(14px, env(safe-area-inset-top, 0px));
+        left: 16px;
+        text-align: left;
+        pointer-events: none;
+        z-index: 65; /* 在加载层之上：加载中和 WebGL 失败时标题也一直看得见 */
+      }
+      /* 画面上唯一的字：左上角这一行英文标题 */
+      .greeting p {
+        margin: 0;
+        font-size: clamp(15px, 3.4vw, 23px);
+        font-weight: 800;
+        letter-spacing: .3em;
+        color: #ffe9a8;
+        text-shadow: 0 0 14px rgba(255, 190, 60, .45), 0 2px 8px rgba(0,0,0,.75);
+      }
+
+      /* 署名收进右下角小 i 图标：平时只是一个不显眼的小圆点，
+         点开才看得到署名（CC BY 授权要求署名，不能直接删） */
+      #credit-btn {
+        position: fixed;
+        right: 12px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
+        z-index: 40;
+        width: 24px; height: 24px;
+        border-radius: 50%;
+        border: 1px solid rgba(235, 240, 255, .35);
+        background: rgba(4, 7, 20, .45);
+        color: rgba(235, 240, 255, .75);
+        font-family: Georgia, 'Times New Roman', serif;
+        font-style: italic;
+        font-size: 13px;
+        line-height: 1;
+        padding: 0;
+        cursor: pointer;
+      }
+      #credit-panel {
+        position: fixed;
+        right: 12px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 44px);
+        z-index: 40;
+        max-width: min(430px, 86vw);
+        font-size: 10.5px;
+        line-height: 1.5;
+        letter-spacing: .04em;
+        color: rgba(235, 240, 255, .88);
+        background: rgba(4, 7, 20, .82);
+        padding: 10px 12px;
+        border-radius: 10px;
+        text-shadow: 0 1px 4px rgba(0,0,0,.9);
+      }
+      #credit-panel[hidden] { display: none; }
+      #credit-panel a { color: rgba(255, 233, 168, .85); }
+
+      /* 装扮入口：左下角一个图标按钮（无文字），点开是代码面板 */
+      #decor-btn {
+        position: fixed;
+        left: 12px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 12px);
+        z-index: 40;
+        width: 38px; height: 38px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 233, 168, .4);
+        background: rgba(4, 7, 20, .55);
+        color: #ffe9a8;
+        padding: 0;
+        cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+      }
+      #decor-btn svg { width: 20px; height: 20px; }
+      #decor-panel {
+        position: fixed;
+        left: 12px;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 60px);
+        z-index: 41;
+        width: min(400px, calc(100vw - 24px));
+        max-height: min(72vh, 640px);
+        overflow-y: auto;
+        background: rgba(8, 12, 30, .95);
+        border: 1px solid rgba(255, 233, 168, .3);
+        border-radius: 14px;
+        padding: 12px;
+        box-shadow: 0 12px 40px rgba(0,0,0,.55);
+      }
+      #decor-panel[hidden] { display: none; }
+      /* 2026-12-13：GPT 代码评审 P0——装扮沙盒可逃逸执行任意 JS，入口先藏起来，
+         访客点不到运行/提交；沙盒重建（独立 iframe）是下一轮，这轮只藏入口 */
+      #decor-code {
+        width: 100%;
+        height: 168px;
+        resize: vertical;
+        background: rgba(0,0,0,.45);
+        color: #dceaff;
+        border: 1px solid rgba(255,255,255,.18);
+        border-radius: 8px;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        padding: 8px;
+      }
+      #decor-name {
+        width: 100%;
+        margin-top: 8px;
+        background: rgba(0,0,0,.45);
+        color: #dceaff;
+        border: 1px solid rgba(255,255,255,.18);
+        border-radius: 8px;
+        font-size: 12.5px;
+        padding: 8px;
+      }
+      .decor-notes {
+        margin: 8px 0 0;
+        font-size: 11px;
+        line-height: 1.65;
+        color: rgba(235, 240, 255, .65);
+        white-space: pre-wrap;
+      }
+      .decor-row { display: flex; gap: 8px; margin-top: 10px; }
+      .decor-row button {
+        flex: 1;
+        padding: 9px 0;
+        border-radius: 999px;
+        border: none;
+        font-size: 13.5px;
+        font-weight: 700;
+        letter-spacing: .08em;
+        cursor: pointer;
+      }
+      #decor-run { background: #ffd76a; color: #231a04; }
+      #decor-submit { background: rgba(125, 255, 138, .22); color: #a7e8b0; }
+      #decor-clear { background: rgba(255,255,255,.14); color: rgba(235,240,255,.9); }
+      #decor-msg { margin: 8px 0 0; font-size: 12.5px; color: #a7e8b0; }
+      #decor-msg:empty { display: none; }
+      #decor-err { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: #ff9d9d; white-space: pre-wrap; word-break: break-word; }
+      #decor-err:empty { display: none; }
+      #decor-list-wrap { margin-top: 10px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; }
+      .decor-list-title { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .1em; color: rgba(255,233,168,.9); }
+      #decor-list { list-style: none; margin: 0; padding: 0; }
+      #decor-list li {
+        font-size: 11.5px; line-height: 1.5;
+        color: rgba(235, 240, 255, .8);
+        padding: 5px 0;
+        border-bottom: 1px dashed rgba(255,255,255,.08);
+        word-break: break-all;
+      }
+      #decor-list .st { color: #ffd76a; }
+      #decor-list-empty { margin: 0; font-size: 11.5px; color: rgba(235, 240, 255, .5); }
+      #decor-approved-wrap { margin-top: 10px; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; }
+      #decor-approved { list-style: none; margin: 0; padding: 0; }
+      #decor-approved li {
+        font-size: 11.5px; line-height: 1.5;
+        color: rgba(235, 240, 255, .8);
+        padding: 5px 0;
+        border-bottom: 1px dashed rgba(255,255,255,.08);
+      }
+      #decor-approved-empty { margin: 0; font-size: 11.5px; color: rgba(235, 240, 255, .5); }
+
+      #err {
+        position: fixed;
+        inset: auto 12px 12px 12px;
+        z-index: 90; /* 必须在加载层（60）之上：以前错误信息被加载层盖住，用户只看到「加载出了点问题」却看不到到底什么错 */
+        display: none;
+        background: rgba(120, 10, 20, .92);
+        color: #fff;
+        padding: 12px 14px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        word-break: break-all;
+      }
+
+      /* 加载层：HTML 里直接写死，脚本还没跑就已经可见，首屏不空白 */
+      #loader {
+        position: fixed; inset: 0; z-index: 60;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; text-align: center; padding: 24px;
+        background: radial-gradient(ellipse at 50% 32%, #22336e 0%, #101a42 52%, #0a1130 100%);
+        transition: opacity .7s ease;
+      }
+      #loader.done { opacity: 0; pointer-events: none; }
+      .loader-tree { position: relative; width: 88px; height: 104px; }
+      .loader-star {
+        position: absolute; left: 50%; top: 0; width: 14px; height: 14px;
+        margin-left: -7px; background: #ffd76a; transform: rotate(45deg);
+        box-shadow: 0 0 12px rgba(255, 200, 80, .8);
+      }
+      .loader-shape {
+        position: absolute; left: 50%; top: 12px; width: 84px; height: 76px;
+        margin-left: -42px;
+        background: linear-gradient(180deg, #2e7d46 0%, #1b4d2e 100%);
+        clip-path: polygon(50% 0%, 63% 20%, 57% 20%, 71% 42%, 64% 42%, 79% 66%, 71% 66%, 86% 92%, 14% 92%, 29% 66%, 21% 66%, 36% 42%, 29% 42%, 43% 20%, 37% 20%);
+      }
+      .loader-trunk {
+        position: absolute; left: 50%; bottom: 2px; width: 10px; height: 14px;
+        margin-left: -5px; background: #6e4c2c; border-radius: 2px;
+      }
+      .loader-flake {
+        width: 26px; height: 26px; color: rgba(220, 235, 255, .9);
+        animation: flake-spin 5s linear infinite;
+      }
+      @keyframes flake-spin { to { transform: rotate(360deg); } }
+      #loader-title {
+        margin: 4px 0 0; font-size: 20px; font-weight: 700;
+        letter-spacing: .12em; color: #ffe9a8;
+        text-shadow: 0 2px 10px rgba(0,0,0,.6);
+      }
+      #loader-step {
+        margin: 0; font-size: 13px; letter-spacing: .08em;
+        color: rgba(235, 242, 255, .88); min-height: 1.5em;
+      }
+      #loader-retry {
+        margin-top: 8px; padding: 11px 30px;
+        font-size: 15px; font-weight: 700; letter-spacing: .12em;
+        color: #231a04; background: #ffd76a; border: none; border-radius: 999px;
+        cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.45);
+      }
+      #loader-retry[hidden] { display: none; }
+      #glfail button {
+        margin-top: 14px; padding: 10px 26px;
+        font-size: 14px; font-weight: 700; letter-spacing: .1em;
+        color: #231a04; background: #ffd76a; border: none; border-radius: 999px;
+        cursor: pointer;
+      }
+      .loader-bar {
+        width: 168px; height: 3px; border-radius: 999px;
+        background: rgba(255,255,255,.16); overflow: hidden;
+      }
+      .loader-bar i {
+        display: block; height: 100%; width: 42%;
+        background: #ffd76a; border-radius: 999px;
+        animation: load-slide 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes load-slide { from { transform: translateX(-30%); } to { transform: translateX(170%); } }
+      @media (prefers-reduced-motion: reduce) {
+        .loader-flake, .loader-bar i { animation: none; }
+      }
+
+      /* WebGL 建不出来时的兜底提示：页面中央一张卡片叠加显示，
+         不遮住左上角标题，加载层也保留在后面，不黑屏 */
+      #glfail {
+        position: fixed; left: 50%; top: 50%; z-index: 70;
+        transform: translate(-50%, -50%);
+        width: min(86vw, 360px);
+        padding: 22px 24px; text-align: center;
+        background: rgba(10, 16, 42, .92);
+        border: 1px solid rgba(255, 233, 168, .35);
+        border-radius: 14px;
+        box-shadow: 0 12px 40px rgba(0,0,0,.55);
+      }
+      #glfail[hidden] { display: none; }
+      #glfail p {
+        margin: 0; font-size: 17px; line-height: 1.75;
+        color: #f5f0dc; letter-spacing: .04em;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 加载层：写在 HTML 里，脚本执行前就可见 -->
+    <div id="loader" role="status" aria-live="polite">
+      <svg class="loader-flake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M4 6l16 12M20 6L4 18M12 2l-2 3m2-3 2 3M12 22l-2-3m2 3 2-3M4 6l3.6.4M4 6l.4 3.6M20 18l-3.6-.4m3.6.4-.4-3.6M20 6l-3.6.4M20 6l-.4 3.6M4 18l3.6-.4M4 18l.4-3.6"/></svg>
+      <div class="loader-tree" aria-hidden="true">
+        <div class="loader-star"></div>
+        <div class="loader-shape"></div>
+        <div class="loader-trunk"></div>
+      </div>
+      <p id="loader-title">正在加载圣诞树…</p>
+      <div class="loader-bar" aria-hidden="true"><i></i></div>
+      <p id="loader-step">正在准备夜空…</p>
+      <button id="loader-retry" type="button" hidden>重新加载</button>
+    </div>
+
+    <div id="glfail" hidden>
+      <p>这台设备打不开 3D，请换个浏览器试试</p>
+      <button id="glfail-retry" type="button">重新加载</button>
+    </div>
+
+    <script>
+      /* 加载看门狗（不依赖 three.js 和主脚本，主脚本卡死/报错时它照样工作）：
+         20 秒还没出画面就提示网络慢；60 秒还没出画面就亮出重试按钮，
+         不让页面永远停在转圈上；已出画面但加载层没撤掉时替它撤掉 */
+      (function () {
+        var stepEl = document.getElementById('loader-step');
+        var retry = document.getElementById('loader-retry');
+        function reload() { location.reload(); }
+        if (retry) retry.addEventListener('click', reload);
+        var gfRetry = document.getElementById('glfail-retry');
+        if (gfRetry) gfRetry.addEventListener('click', reload);
+        setTimeout(function () {
+          var l = document.getElementById('loader');
+          if (l && !window.__sceneReady && stepEl) stepEl.textContent = '网络有点慢，还在努力加载…';
+        }, 20000);
+        setTimeout(function () {
+          var l = document.getElementById('loader');
+          if (!l) return;
+          if (window.__sceneReady) {
+            l.classList.add('done');
+            setTimeout(function () { if (l.parentNode) l.parentNode.removeChild(l); }, 800);
+            return;
+          }
+          if (stepEl) stepEl.textContent = '加载时间太长了，可能是网络太慢，点下面按钮重试';
+          if (retry) retry.hidden = false;
+        }, 60000);
+      })();
+    </script>
+
+    <div id="scene" aria-label="可以拖动旋转的立体圣诞树"></div>
+
+    <div class="greeting">
+      <p>MERRY CHRISTMAS</p>
+    </div>
+
+
+    <!-- 装扮入口：左下角图标按钮（无文字），点开贴代码运行 / 提交 -->
+    <button id="decor-btn" type="button" aria-label="装扮入口">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 20 13.5 11.5"/><path d="M16.5 3.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" stroke="none"/><path d="M20 12l.45 1.1 1.05.4-1.05.45L20 15l-.45-1.05-1.05-.45 1.05-.4z" fill="currentColor" stroke="none"/><path d="M10 3l.45 1.1 1.05.4-1.05.45L10 6l-.45-1.05L8.5 4.5l1.05-.4z" fill="currentColor" stroke="none"/></svg>
+    </button>
+
+    <!-- 背景音乐：打开页面就尝试出声播放（带 autoplay 属性 + 脚本立刻调 play()，
+         微信里再走 WeixinJSBridgeReady 通道）；浏览器拦住自动播放时，
+         第一次点按/触摸（包括点在加载层上）立刻出声，循环不停（无任何可见按钮） -->
+    <audio id="bgm" src="assets/jingle_bells_120bpm.mp3" loop preload="metadata" autoplay playsinline></audio>
+    <script>
+      /* 音乐必须在 3D 场景搭起来之前就挂好：这段脚本在页面解析到这里时
+         立刻执行（不等 three.js、不等场景初始化），加载期间的点按也算数。
+         通道全部铺满：打开就试播 → 数据就绪再试 → 微信桥回调里播 →
+         还不行就靠手势：手势处理在捕获阶段同步调 play()。
+         关键一条：play() 的 promise 说成功不算数，必须核对 bgm.paused
+         真的变成 false 才算播起来、才摘手势监听；没真播起来，下一次
+         点按接着试，绝不静默放弃 */
+      (function () {
+        var bgm = document.getElementById('bgm');
+        if (!bgm) return;
+        bgm.loop = true;
+        bgm.preload = 'auto';
+        var started = false;
+        var gestureTypes = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'];
+        function detach() {
+          gestureTypes.forEach(function (t) {
+            document.removeEventListener(t, onGesture, true);
+          });
+        }
+        function markStarted() {
+          if (!bgm.paused) { started = true; detach(); }
+        }
+        function tryPlay() {
+          if (started) return;
+          bgm.muted = false;
+          bgm.volume = 1;
+          var p;
+          try { p = bgm.play(); } catch (e) { return; }
+          if (p && p.then) {
+            p.then(function () { markStarted(); }).catch(function () { /* 被拦住：等下一次手势/桥回调再试 */ });
+          }
+          markStarted();
+          setTimeout(markStarted, 300);
+        }
+        function onGesture() { tryPlay(); }
+        /* 手势监听用捕获阶段挂在 document 上：点在加载层、画布、任何元素上都算数，
+           且在手势事件里同步调 play()，满足各家浏览器的自动播放解锁条件 */
+        gestureTypes.forEach(function (t) {
+          document.addEventListener(t, onGesture, true);
+        });
+        /* 微信通道：桥已经就绪就直接走桥的回调播（getNetworkType 的回调是
+           微信里公认的自动播放解锁点）；还没就绪就等 WeixinJSBridgeReady */
+        function bridgePlay() {
+          if (window.WeixinJSBridge && window.WeixinJSBridge.invoke) {
+            try {
+              window.WeixinJSBridge.invoke('getNetworkType', {}, function () { tryPlay(); });
+              return;
+            } catch (e) {}
+          }
+          tryPlay();
+        }
+        if (window.WeixinJSBridge) bridgePlay();
+        document.addEventListener('WeixinJSBridgeReady', bridgePlay, false);
+        document.addEventListener('YixinJSBridgeReady', bridgePlay, false);
+        bgm.addEventListener('canplay', tryPlay, false);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) tryPlay();
+        }, false);
+        /* 音乐文件约 3.9MB，3D 模型一共约 5.4MB（9 个 GLB）：打开页面先不让音乐抢带宽，
+           延迟 3.5 秒再 load + 试播，让模型先下——慢网手机上两者同时下
+           会互相拖过模型加载超时，整页卡在加载层（实测 Slow 3G 下
+           音乐请求被中止、7/8 个模型超时）。这 3.5 秒里任何点按、
+           微信桥回调、切回页面都会立刻 load + play，不受延迟影响 */
+        setTimeout(function () {
+          try { bgm.load(); } catch (e) {}
+          tryPlay();
+        }, 3500);
+      })();
+    </script>
+
+    <div id="err" role="alert"></div>
+
+    <script>
+      /* 离线缓存：只在正式部署域名（*.pages.dev）下注册 Service Worker，
+         artifact 预览里不注册；注册失败静默，不影响页面 */
+      (function () {
+        try {
+          if (!('serviceWorker' in navigator)) return;
+          if (!location.hostname.endsWith('.pages.dev')) return;
+          navigator.serviceWorker.register('sw.js').catch(function () {});
+          /* SW 预缓存没装全时它会 postMessage 告诉页面，记下来供排查 */
+          navigator.serviceWorker.addEventListener('message', function (ev) {
+            if (ev.data && ev.data.type === 'xmas-sw-cache-incomplete') {
+              window.__swCacheIncomplete = true;
+              if (window.console) console.warn('[xmas] 离线缓存没装全，下次打开仍要下载部分模型。');
+            }
+          });
+        } catch (e) { /* 注册失败不影响页面 */ }
+      })();
+    </script>
+    <script src="assets/three.min.js"></script>
+    <script>
+      /* 分片初始化：先让 HTML 里的加载层画出来，再分步搭场景，
+         每步之间用 rAF + setTimeout 0 让出主线程，边搭边更新进度文字 */
+      (function () {
+        var loaderEl = document.getElementById('loader');
+        var loaderStepEl = document.getElementById('loader-step');
+        function setStep(t) { if (loaderStepEl) loaderStepEl.textContent = t; }
+        function yieldFrame() {
+          return new Promise(function (res) {
+            requestAnimationFrame(function () { setTimeout(res, 0); });
+          });
+        }
+        function showGlFail() {
+          /* 只叠加提示卡：加载层和标题都保留，不隐藏、不黑屏 */
+          var gf = document.getElementById('glfail');
+          if (gf) gf.hidden = false;
+          setStep('3D 没能打开…');
+        }
+        async function init() {
+        await yieldFrame();
+        await yieldFrame();
+        var errBox = document.getElementById('err');
+        function showErr(msg) {
+          errBox.style.display = 'block';
+          errBox.textContent = '出错了：' + msg;
+        }
+        window.addEventListener('error', function (e) { showErr(e.message || '未知错误'); });
+        window.addEventListener('unhandledrejection', function (e) { showErr(String(e.reason)); });
+
+        var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        /* 手机轻量判定：宽度 <700 或触摸设备，初始就按轻量档搭，不等慢帧降级 */
+        var isMobile = (window.innerWidth < 700) || ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        var SNOW_SCALE = isMobile ? 0.5 : 1;
+        if (typeof THREE === 'undefined') { showGlFail(); return; }
+
+        /* ================= 场景基础 ================= */
+        var container = document.getElementById('scene');
+        var scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0d1533);
+        scene.fog = new THREE.Fog(0x0d1533, 28, 62);
+
+        var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
+        var renderer;
+        try {
+          renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: isMobile ? 'low-power' : 'high-performance' });
+          if (!renderer || !renderer.getContext()) throw new Error('WebGL unavailable');
+        } catch (e) {
+          showGlFail();
+          return;
+        }
+        /* 软件渲染（无 GPU）提前检测：按轻量档建场景，弱环境也能跑完 */
+        var softGL = false;
+        try {
+          var glCtx0 = renderer.getContext();
+          var dbgExt0 = glCtx0.getExtension('WEBGL_debug_renderer_info');
+          var glName0 = dbgExt0 ? String(glCtx0.getParameter(dbgExt0.UNMASKED_RENDERER_WEBGL)) : '';
+          softGL = /swiftshader|llvmpipe|software/i.test(glName0);
+        } catch (e) { softGL = false; }
+        var isLight = isMobile || softGL;
+        if (softGL) SNOW_SCALE = 0.5;
+        renderer.setPixelRatio(isMobile ? 0.75 : (softGL ? 0.5 : Math.min(window.devicePixelRatio || 1, 1.0)));
+        renderer.shadowMap.enabled = !isLight;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+        renderer.shadowMap.autoUpdate = false; /* 阴影基本静态，只在第一帧渲染一次，省下每帧重绘 */
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.24;
+        container.appendChild(renderer.domElement);
+
+        /* 环境反射：夜空 + 暖光渐变图经 PMREMGenerator 生成环境贴图，
+           彩球、缎带、星星的金属反射都从这里来，不是假高光 */
+        (function makeEnv() {
+          var cv = document.createElement('canvas');
+          cv.width = 512; cv.height = 256;
+          var c = cv.getContext('2d');
+          var grad = c.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, '#8fa8d8');
+          grad.addColorStop(0.45, '#2a3a66');
+          grad.addColorStop(0.62, '#141c38');
+          grad.addColorStop(1, '#0a0e22');
+          c.fillStyle = grad;
+          c.fillRect(0, 0, 512, 256);
+          function blob(x, y, r, color) {
+            var g = c.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, color);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            c.fillStyle = g;
+            c.fillRect(x - r, y - r, r * 2, r * 2);
+          }
+          blob(140, 70, 90, 'rgba(255,255,255,.95)');   /* 主光 */
+          blob(360, 120, 80, 'rgba(255,180,90,.85)');   /* 暖光 */
+          blob(460, 60, 50, 'rgba(160,200,255,.7)');    /* 冷光 */
+          var tex = new THREE.CanvasTexture(cv);
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.colorSpace = THREE.SRGBColorSpace;
+          if (isLight) {
+            /* 手机 / 软件渲染：跳过 PMREM 预滤波——它要在 GPU 上把环境图
+               再渲六个面，低端手机 GPU 上又慢、又可能直接失败让初始化
+               中途抛错；直接拿渐变图当环境反射，观感差别很小 */
+            scene.environment = tex;
+          } else {
+            try {
+              var pmrem = new THREE.PMREMGenerator(renderer);
+              scene.environment = pmrem.fromEquirectangular(tex).texture;
+              pmrem.dispose();
+            } catch (e) {
+              scene.environment = tex;
+            }
+          }
+          if ('environmentIntensity' in scene) scene.environmentIntensity = 0.72;
+        })();
+
+        /* 手写轨道控制：拖动旋转、滚轮/双指缩放、自动旋转（不依赖任何 addon） */
+        function makeControls(cam, dom) {
+          var target = new THREE.Vector3(0, 3.6, 0);   /* 桌面注视点：见 frameCamera（竖屏另用 3.0） */
+          var theta = 0.68, phi = 1.58, dist = 18.6; /* 桌面距离：雪人站位近镜头、投影偏低，16.8 时其脚底落在画面外，拉到 18.6 才整个人框得住（竖屏另用 34） */
+          var tTheta = theta, tPhi = phi, tDist = dist;
+          var dragging = false, px = 0, py = 0, pinch = 0;
+          var pointers = {};
+          /* 防翻转（2026-12-14 用户真机截图：手调把相机翻到雪面底下，
+             画面只剩一条压扁的场景、上下全蓝）：旧上限 phi=1.72
+             （98.5°）在竖屏距离 34、注视点高 3.0 时相机高约 -2.1 米，
+             已钻到雪面以下。开场 phi=1.58（90.5°）是定版机位，固定
+             夹到 87° 会把相机抬高约 2 米、改掉开场画面，所以按相机
+             高度夹：phi 上限随距离/注视点高动态算，相机永远不低于
+             雪面上方 1.2 米（雪面起伏最大约 0.28 米），绝对上限
+             1.62（92.8°）封顶；下限 0.25（14.3°）避开正上方奇点，
+             俯视照常能看。无平移，注视点固定在地面上方 3.0/3.6 米，
+             缩放距离夹在 6~48，缩放时 update 里同步重夹 phi，
+             拉远也不会沉到雪面下 */
+          var MIN_PHI = 0.25, MAX_PHI = 1.62, MIN_CAM_Y = 1.2;
+          function maxPhiFor(d) {
+            var c = (MIN_CAM_Y - target.y) / Math.max(d, 0.001);
+            c = Math.max(-1, Math.min(1, c));
+            return Math.min(MAX_PHI, Math.acos(c));
+          }
+          function clampPhi(v, d) {
+            return Math.max(MIN_PHI, Math.min(maxPhiFor(d), v));
+          }
+          var ctl = {
+            /* 开场镜头固定死：初始不自动旋转，首帧姿态从第一帧就确定，
+               两次重新加载的首帧取景必须一致；用户第一次在画布上
+               pointerdown 或滚轮缩放时才恢复自动旋转（见下方 wake） */
+            autoRotate: false,
+            setDistance: function (d) { tDist = d; },
+            snapDistance: function (d) { dist = d; tDist = d; },   /* 首帧就到位：不从近处慢慢拉远，免得竖屏首屏几秒内雪人还在画面外 */
+            setTargetY: function (y) { target.y = y; },
+            update: function () {
+              if (ctl.autoRotate && !dragging) tTheta += 0.0038;
+              tPhi = clampPhi(tPhi, tDist);
+              theta += (tTheta - theta) * 0.07;
+              phi += (tPhi - phi) * 0.07;
+              dist += (tDist - dist) * 0.09;
+              phi = clampPhi(phi, dist);   /* 缩放拉远时同步压回，相机不沉雪面下 */
+              cam.position.set(
+                target.x + dist * Math.sin(phi) * Math.sin(theta),
+                target.y + dist * Math.cos(phi),
+                target.z + dist * Math.sin(phi) * Math.cos(theta)
+              );
+              cam.lookAt(target);
+            }
+          };
+          var woke = false;
+          function wake() {   /* 第一次交互才恢复自动旋转，只恢复一次 */
+            if (woke) return;
+            woke = true;
+            ctl.autoRotate = !reduceMotion;
+          }
+          dom.addEventListener('pointerdown', function (e) {
+            wake();
+            try { dom.setPointerCapture(e.pointerId); } catch (err) {}
+            pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+            dragging = true; px = e.clientX; py = e.clientY;
+            var ids = Object.keys(pointers);
+            if (ids.length === 2) {
+              var a = pointers[ids[0]], b = pointers[ids[1]];
+              pinch = Math.hypot(a.x - b.x, a.y - b.y);
+            }
+          });
+          dom.addEventListener('pointermove', function (e) {
+            if (document.body.dataset.ccLock) return; /* R-024 共创编辑锁定镜头 */
+            if (!dragging || !pointers[e.pointerId]) return;
+            pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+            var ids = Object.keys(pointers);
+            if (ids.length === 2) {
+              var a = pointers[ids[0]], b = pointers[ids[1]];
+              var d = Math.hypot(a.x - b.x, a.y - b.y);
+              if (pinch > 0 && d > 0) tDist = Math.max(6, Math.min(48, tDist * pinch / d));
+              pinch = d;
+            } else {
+              tTheta -= (e.clientX - px) * 0.0052;
+              tPhi -= (e.clientY - py) * 0.0052;
+              tPhi = clampPhi(tPhi, tDist);
+              px = e.clientX; py = e.clientY;
+            }
+          });
+          function endPointer(e) {
+            delete pointers[e.pointerId];
+            if (Object.keys(pointers).length === 0) dragging = false;
+            pinch = 0;
+          }
+          dom.addEventListener('pointerup', endPointer);
+          dom.addEventListener('pointercancel', endPointer);
+          dom.addEventListener('wheel', function (e) {
+            wake();
+            e.preventDefault();
+            tDist = Math.max(6, Math.min(48, tDist + e.deltaY * 0.02));
+          }, { passive: false });
+          ctl.update(); /* 第一帧就把相机摆到正式机位，不从原点慢慢飘过去 */
+          return ctl;
+        }
+        var controls = makeControls(camera, renderer.domElement);
+        window.__xmas = { scene: scene, camera: camera, renderer: renderer, controls: controls }; /* 共创试点挂载点 R-002 */
+
+        function frameCamera() {
+          var w = container.clientWidth, h = container.clientHeight;
+          renderer.setSize(w, h);
+          camera.aspect = w / h;
+          /* 竖屏横向视野太窄（390 宽时横向视野有限）：树冠投影占去
+             近半个画面。这轮竖屏取景：距离 34、视场角 72°、方位角
+             0.68、注视点放低到 3.0，配合 buildVillage 的摆位——小屋
+             单独留在左侧清开树冠、玩具店在树后右侧、面包房排到右缘
+             深处。方位角转到 0.68 是为了让雪人从雪橇侧面露出来：
+             雪人 (5.9, 4.4) 在更小的方位角下正好被雪橇 (6.9, 8.3) 挡住。
+             投影验算（390 宽画面横坐标，单位 px）：小屋 [71.7, 134.8]、
+             玩具店 [264.2, 313.0]、面包房 [314.4, 370.6]，三栋都在
+             框内、最窄余量约 19px；雪人中心与雪橇中心横向相距约
+             34.5px，雪人从雪橇侧面露出；主树星顶在 (195, 342)、
+             树脚 y 470，居中。驯鹿全身和雪橇、缰绳同时入框
+             （摆位投影逐项验算过）。
+             注意别靠拉远距离塞房子：雾效 28~62，距离一大房子先被雾
+             吞成暗影（44 距离时房子深度 56、雾浓度八成多，试过不行） */
+          var portrait = camera.aspect < 0.8;
+          camera.fov = portrait ? 72 : 42;
+          controls.snapDistance(portrait ? 34 : 18.6);
+          controls.setTargetY(portrait ? 3.0 : 3.6);
+          camera.updateProjectionMatrix();
+        }
+        frameCamera();
+        var composer = null;   /* 辉光合成器在场景搭完后创建，resize 时一并更新 */
+        window.addEventListener('resize', function () {
+          var w = container.clientWidth, h = container.clientHeight;
+          renderer.setSize(w, h);
+          if (composer) composer.setSize(w, h);
+          camera.aspect = w / h;
+          camera.fov = camera.aspect < 0.8 ? 72 : 42;   /* 和 frameCamera 的竖屏取景一致：横竖屏切换时视场角跟着换 */
+          camera.updateProjectionMatrix();
+        });
+
+        setStep('正在点亮灯光…');
+        await yieldFrame();
+
+        /* ================= 灯光 ================= */
+        scene.add(new THREE.AmbientLight(0x93a7e8, 0.38)); /* 冷蓝月光环境光打底：整体提亮，不再大面积死黑 */
+        /* 半球光：天光冷蓝 + 雪地反弹的浅蓝，把树干、屋体、礼物盒的暗面都托出层次；
+           软件渲染（无 GPU）环境下逐片元太贵，跳过它、靠环境光提亮（softGL 在上方已算好） */
+        if (!softGL) scene.add(new THREE.HemisphereLight(0x8fb0ff, 0x93a9cc, 0.4));
+
+        var key = new THREE.DirectionalLight(0xfff1cf, 1.15);
+        key.position.set(7, 13, 6);
+        key.castShadow = true;
+        key.shadow.mapSize.set(1024, 1024);
+        key.shadow.camera.left = -8; key.shadow.camera.right = 8;
+        key.shadow.camera.top = 12; key.shadow.camera.bottom = -4;
+        key.shadow.camera.far = 40;
+        key.shadow.bias = -0.0004;
+        scene.add(key);
+
+        var fill = new THREE.DirectionalLight(0x7fa8ff, 0.55);
+        fill.position.set(-8, 5, -4);
+        scene.add(fill);
+
+        var rim = new THREE.DirectionalLight(0xff9ec4, 0.4);
+        rim.position.set(-3, 8, -10);
+        scene.add(rim);
+
+        /* 月光：从月亮所在方向（右上后方）斜洒下来的冷蓝定向光，
+           给远处小屋、背景松树和雪丘勾出轮廓光，屋体不再是一团黑；
+           软件渲染环境下同样跳过，靠环境光 + 提亮后的材质颜色托轮廓 */
+        if (!softGL) {
+          var moonLight = new THREE.DirectionalLight(0xbdd2ff, 0.65);
+          moonLight.position.set(18, 22, -30);
+          scene.add(moonLight);
+        }
+
+        var warmGlow = new THREE.PointLight(0xffaa44, 16, 18, 2);
+        warmGlow.position.set(0, 4.2, 0);
+        scene.add(warmGlow);
+
+        /* 树冠内部 3 盏暖黄点光源（#ffaa44，decay 2）：光从枝叶里面透出来，
+           近处的针叶、彩球和树下雪地被照出暖色池光，树不再是表面贴光的死绿 */
+        var treeLight1 = new THREE.PointLight(0xffaa44, 13, 9, 2);
+        treeLight1.position.set(0.5, 2.4, 0.4);
+        scene.add(treeLight1);
+        var treeLight2 = new THREE.PointLight(0xffaa44, 12, 9, 2);
+        treeLight2.position.set(-0.6, 4.4, -0.5);
+        scene.add(treeLight2);
+        var treeLight3 = new THREE.PointLight(0xffaa44, 9, 7, 2);
+        treeLight3.position.set(0.3, 6.1, 0.3);
+        scene.add(treeLight3);
+
+        /* ================= 材质 ================= */
+        function std(color, rough, metal, extra) {
+          var m = new THREE.MeshStandardMaterial({ color: color, roughness: rough, metalness: metal });
+          if (extra) for (var k in extra) m[k] = extra[k];
+          return m;
+        }
+        var MAT = {
+          snow:      std(0xf4f8ff, 0.85, 0.0, { side: THREE.DoubleSide }), /* 双面：手调到低角度/地面以下时雪面仍是雪，不露蓝色空洞 */
+          white:     std(0xffffff, 0.5, 0.0)
+        };
+
+        function rand(a, b) { return a + Math.random() * (b - a); }
+
+        /* ================= 现成模型（vinish.dev，CC BY 4.0）：GLB 直接加载 =================
+           冷杉、房子、雪人、雪橇、驯鹿用下载好的 GLB 成品模型，
+           贴图全嵌在文件里；所有模型最低点 y=0、正面朝 +Z，加载即可摆。
+           主圣诞树不用 GLB：换回原来手搭的程序化大树（分形细枝、红银蓝
+           彩球、红金螺旋彩带、双面金星星），见下面 buildMainTree，
+           程序生成、不占下载，首屏一出来树就在。 */
+        var mixers = [];
+        var MODELS = {};
+        setStep('正在搬来圣诞树…');
+        await yieldFrame();
+
+        var gltfLoader = null;
+        try { gltfLoader = new THREE.GLTFLoader(); }
+        catch (e) { gltfLoader = null; if (window.console) console.warn('模型加载器没能启动：', e); }
+        function loadGLB(url, timeoutMs) {
+          return new Promise(function (resolve) {
+            if (!gltfLoader) { resolve(null); return; }
+            /* 超时兜底：手机网络卡住时单个模型请求可能既不成功也不报错，
+               一直 await 下去整个场景就不出画面（加载层永远转、像白屏）；
+               超时就按加载失败处理，其余模型和场景照常搭起来 */
+            var done = false;
+            var timer = setTimeout(function () {
+              if (!done) { done = true; if (window.console) console.warn('模型加载超时：' + url); resolve(null); }
+            }, timeoutMs || 25000);
+            try {
+              gltfLoader.load(url, function (g) {
+                if (!done) { done = true; clearTimeout(timer); resolve(g); }
+              }, undefined, function (err) {
+                if (!done) {
+                  done = true; clearTimeout(timer);
+                  if (window.console) console.warn('模型加载失败：' + url, err);
+                  resolve(null);   /* 单个模型失败不拖垮整页，其余照常显示 */
+                }
+              });
+            } catch (e) {
+              if (!done) { done = true; clearTimeout(timer); resolve(null); }
+            }
+          });
+        }
+        var modelFiles = {
+          fir: 'assets/snowy-fir.glb',
+          cottage: 'assets/snowy-cottage.glb',
+          toyShop: 'assets/toy-shop.glb',
+          bakery: 'assets/bakery.glb',
+          snowman: 'assets/snowman.glb',
+          sleigh: 'assets/sleigh.glb',
+          reindeer: 'assets/reindeer.glb',
+          kidGirl: 'assets/kid-flashlight.glb',
+          kidBoy: 'assets/kid-skater.glb'
+        };
+        /* 分阶段加载（这次卡死的根因之一）：以前 7 个模型加 three.min.js 共约 4.6MB 一起下、
+           还和 3.9MB 音乐抢带宽，慢网手机上每个都被拖过超时。
+           现在首阶段只下首屏必需的冷杉 + 雪人（约 0.7MB）就先
+           把画面开出来（主树是程序手搭的、不用下载）；房子、雪橇、
+           驯鹿（约 3MB）等首帧出来后在第二阶段后台补下、补摆
+           （见 animate() 后面的 phase2）。
+           摆模型的三段代码因此改成可重复调用的函数：没下到时调用是空转，
+           第二阶段下到了再调一次就摆进场景 */
+        var buildMainTree = function () {};
+        var buildVillage = function () {};
+        var buildSnowman = function () {};
+        var buildKids = function () {};
+        var mainTreeBuilt = false, villageBuilt = false, snowmanBuilt = false, kidsBuilt = false;
+        async function loadGroup(keys, timeoutMs) {
+          var list = await Promise.all(keys.map(function (k) { return loadGLB(modelFiles[k], timeoutMs); }));
+          keys.forEach(function (k, i) { MODELS[k] = list[i]; });
+        }
+        await loadGroup(['fir', 'snowman'], 45000);
+
+        function prepModel(root) {
+          root.traverse(function (o) {
+            if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+          });
+          return root;
+        }
+        /* 补树干共用的棕色树皮材质（主树、冷杉都用它） */
+        var trunkMatShared = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.95, metalness: 0 });
+        function playClips(gltf, root, filter) {
+          if (!gltf || !gltf.animations || !gltf.animations.length) return;
+          var mixer = new THREE.AnimationMixer(root);
+          var played = 0;
+          gltf.animations.forEach(function (clip) {
+            if (filter && !filter(clip.name)) return;
+            mixer.clipAction(clip).play();
+            played++;
+          });
+          if (played) mixers.push(mixer);
+        }
+
+        /* ================= 主圣诞树：换回原来手搭的那棵 =================
+           不用 vinish 的 GLB 主树，恢复手搭版：分形细枝层层分叉、红银蓝
+           彩球、红金双条螺旋彩带、双面金星星、棕色主干、红树裙（树脚
+           礼物盒在下面单独摆）。枝条和针叶各收成一个 InstancedMesh
+           一次画完，手机上也不卡；程序生成、不等下载，首屏一出来
+           树就在——加载层「等树到位才撤」的条件因此天然满足 */
+        buildMainTree = function () {
+          if (mainTreeBuilt) return;
+          mainTreeBuilt = true;
+          var tree = new THREE.Group();
+          var UP = new THREE.Vector3(0, 1, 0);
+          var dummy = new THREE.Object3D();
+          function coneR(y) { return Math.max(0.25, 3.05 * (1 - (y - 1.5) / 5.9)); }
+
+          /* 棕色主干 + 根部张口 + 红树裙 + 金边 */
+          var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.32, 2.1, 12), trunkMatShared);
+          trunk.position.y = 1.05;
+          trunk.castShadow = true; trunk.receiveShadow = true;
+          var flare = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, 0.32, 12), trunkMatShared);
+          flare.position.y = 0.16;
+          flare.castShadow = true; flare.receiveShadow = true;
+          var skirt = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.42, 24, 1, true),
+            new THREE.MeshStandardMaterial({ color: 0x9e1b30, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide }));
+          skirt.position.y = 0.21;
+          skirt.receiveShadow = true;
+          var skirtTrim = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.035, 8, 32),
+            new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.9 }));
+          skirtTrim.rotation.x = Math.PI / 2;
+          skirtTrim.position.y = 0.03;
+          tree.add(trunk); tree.add(flare); tree.add(skirt); tree.add(skirtTrim);
+
+          /* 树冠内芯：四层深绿圆锥垫底，枝叶再疏也透得出体积 */
+          var coreMat = new THREE.MeshStandardMaterial({ color: 0x14401f, roughness: 0.95, metalness: 0, flatShading: true });
+          [[2.30, 2.7, 2.55], [1.92, 2.5, 3.85], [1.48, 2.3, 5.05], [0.98, 2.0, 6.05]].forEach(function (c) {
+            var cone = new THREE.Mesh(new THREE.ConeGeometry(c[0], c[1], 10), coreMat);
+            cone.position.y = c[2];
+            cone.castShadow = true; cone.receiveShadow = true;
+            tree.add(cone);
+          });
+
+          /* 分形细枝：8 层枝环从主干向外伸，每根主枝再分两叉、分两次；
+             枝条（棕色细圆柱）和针叶簇（小绿锥）各收成一个 InstancedMesh */
+          var segs = [];
+          var tufts = [];
+          function growBranch(p, dir, len, rad, depth) {
+            var end = p.clone().addScaledVector(dir, len);
+            segs.push({ a: p.clone(), b: end.clone(), r: rad });
+            [0.35, 0.65, 0.95].forEach(function (tt) {
+              var tp = p.clone().lerp(end, tt);
+              var td = dir.clone();
+              td.y -= 0.55;
+              td.x += rand(-0.3, 0.3); td.z += rand(-0.3, 0.3);
+              td.normalize();
+              tufts.push({ p: tp, d: td, s: rand(0.8, 1.35) * (depth === 0 ? 1.15 : 0.95) });
+            });
+            if (depth >= 2) return;
+            var side = new THREE.Vector3().crossVectors(dir, UP);
+            if (side.lengthSq() < 0.01) side.set(1, 0, 0);
+            side.normalize();
+            [1, -1].forEach(function (sgn) {
+              var cd = dir.clone()
+                .applyAxisAngle(UP, sgn * rand(0.30, 0.48))
+                .applyAxisAngle(side, rand(-0.06, 0.22));
+              cd.normalize();
+              growBranch(p.clone().lerp(end, rand(0.5, 0.68)), cd, len * rand(0.55, 0.66), rad * 0.62, depth + 1);
+            });
+          }
+          for (var ti = 0; ti < 8; ti++) {
+            var ty = 1.55 + ti * 0.68;
+            var tierR = 2.95 * (1 - ti / 8.8) + 0.15;
+            var nB = ti === 7 ? 6 : 8;
+            for (var bi = 0; bi < nB; bi++) {
+              var ang = (bi / nB) * Math.PI * 2 + ti * 0.42 + rand(-0.14, 0.14);
+              var el = -0.16 + ti * 0.045 + rand(-0.05, 0.05);
+              var bdir = new THREE.Vector3(Math.cos(ang) * Math.cos(el), Math.sin(el), Math.sin(ang) * Math.cos(el));
+              growBranch(new THREE.Vector3(0, ty, 0), bdir, tierR * rand(0.92, 1.05), 0.055, 0);
+            }
+          }
+          var segGeo = new THREE.CylinderGeometry(0.62, 1, 1, 5, 1);
+          segGeo.translate(0, 0.5, 0);
+          var segInst = new THREE.InstancedMesh(segGeo, trunkMatShared, segs.length);
+          segs.forEach(function (s, i) {
+            var d = s.b.clone().sub(s.a);
+            var len = d.length();
+            dummy.position.copy(s.a);
+            dummy.quaternion.setFromUnitVectors(UP, d.normalize());
+            dummy.scale.set(s.r, len, s.r);
+            dummy.updateMatrix();
+            segInst.setMatrixAt(i, dummy.matrix);
+          });
+          segInst.castShadow = true; segInst.receiveShadow = true;
+          tree.add(segInst);
+          var tuftGeo = new THREE.ConeGeometry(0.11, 0.5, 5);
+          tuftGeo.translate(0, 0.22, 0);
+          var tuftInst = new THREE.InstancedMesh(tuftGeo,
+            new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }), tufts.length);
+          var gA = new THREE.Color(0x17522c), gB = new THREE.Color(0x35804a), gTmp = new THREE.Color();
+          tufts.forEach(function (tf, i) {
+            dummy.position.copy(tf.p);
+            dummy.quaternion.setFromUnitVectors(UP, tf.d);
+            dummy.scale.setScalar(tf.s);
+            dummy.updateMatrix();
+            tuftInst.setMatrixAt(i, dummy.matrix);
+            gTmp.copy(gA).lerp(gB, Math.random());
+            tuftInst.setColorAt(i, gTmp);
+          });
+          if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
+          tuftInst.castShadow = true; tuftInst.receiveShadow = true;
+          tree.add(tuftInst);
+
+          /* 装饰外移：coneR 只是名义锥面，分形枝条和针叶簇实际伸到
+             coneR 外约 0.6~1.1 米。旧摆法把彩球放在 coneR 的 0.9~1.0 倍、
+             彩带 coneR+0.10、彩灯 coneR+0.05，等于埋进叶子里。
+             彩球/彩灯改挂到外层针叶簇尖端（按高度×方位分格挑最外侧的簇，
+             绕树一周都有、又贴着枝叶不悬空）；彩带是连续螺旋，
+             半径整体移到叶面外侧。 */
+          var usedTuft = {};
+          function pickOuterTufts(rows, cols, yMin, yMax) {
+            var cand = [];
+            tufts.forEach(function (tf, idx) {
+              var rad = Math.hypot(tf.p.x, tf.p.z);
+              if (tf.p.y < yMin || tf.p.y > yMax) return;
+              if (rad < coneR(tf.p.y) + 0.30) return;
+              var ang = Math.atan2(tf.p.z, tf.p.x);
+              if (ang < 0) ang += Math.PI * 2;
+              cand.push({ tf: tf, idx: idx, rad: rad, ang: ang, score: rad - coneR(tf.p.y) });
+            });
+            var picked = [];
+            for (var row = 0; row < rows; row++) {
+              for (var col = 0; col < cols; col++) {
+                var y0 = yMin + (yMax - yMin) * row / rows;
+                var y1 = yMin + (yMax - yMin) * (row + 1) / rows;
+                var a0 = Math.PI * 2 * col / cols;
+                var a1 = Math.PI * 2 * (col + 1) / cols;
+                var cell = cand.filter(function (c) {
+                  return !usedTuft[c.idx] && c.tf.p.y >= y0 && c.tf.p.y < y1 && c.ang >= a0 && c.ang < a1;
+                }).sort(function (m, n) { return n.score - m.score; });
+                var chosen = null;
+                if (cell.length) {
+                  chosen = cell[Math.floor(Math.random() * Math.min(6, cell.length))];
+                } else {
+                  var yc = (y0 + y1) / 2, ac = (a0 + a1) / 2;
+                  var rest = cand.filter(function (c) { return !usedTuft[c.idx]; }).sort(function (m, n) {
+                    function dist(c) {
+                      var da = Math.abs(c.ang - ac);
+                      if (da > Math.PI) da = Math.PI * 2 - da;
+                      return Math.abs(c.tf.p.y - yc) + da * 0.8 - c.score * 0.35;
+                    }
+                    return dist(m) - dist(n);
+                  });
+                  chosen = rest[0] || null;
+                }
+                if (chosen) {
+                  usedTuft[chosen.idx] = true;
+                  picked.push(chosen.tf);
+                }
+              }
+            }
+            return picked;
+          }
+          function tuftTip(tf, along, out, down) {
+            var p = tf.p.clone().addScaledVector(tf.d, along * tf.s);
+            var rad = Math.hypot(p.x, p.z) || 1;
+            p.x += p.x / rad * out;
+            p.z += p.z / rad * out;
+            p.y -= down;
+            return p;
+          }
+
+          /* 红银蓝彩球：挂在外层针叶簇尖端，球体露在叶外，配金色小盖 */
+          var baubleCols = [
+            { c: 0xd42426, m: 0.85, r: 0.20 },
+            { c: 0xe8edf5, m: 1.0, r: 0.12 },
+            { c: 0x2456e0, m: 0.85, r: 0.22 }
+          ];
+          var baublePos = pickOuterTufts(9, 6, 1.65, 6.65).map(function (tf, bq) {
+            return { p: tuftTip(tf, 0.46, 0.12, 0.12), s: rand(0.11, 0.165), k: bq % 3 };
+          });
+          baubleCols.forEach(function (bc, k) {
+            var list = baublePos.filter(function (b) { return b.k === k; });
+            var inst = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10),
+              new THREE.MeshStandardMaterial({ color: bc.c, roughness: bc.r, metalness: bc.m, envMapIntensity: 1.25 }), list.length);
+            list.forEach(function (b, i) {
+              dummy.position.copy(b.p); dummy.quaternion.identity(); dummy.scale.setScalar(b.s); dummy.updateMatrix();
+              inst.setMatrixAt(i, dummy.matrix);
+            });
+            inst.castShadow = true;
+            tree.add(inst);
+          });
+          window.__xmasBaubles = baublePos.map(function(b){return [b.p.x,b.p.y,b.p.z,b.s];}); /* R-041 已有彩球位置 */
+          var capInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.38, 0.5, 8),
+            new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.9 }), baublePos.length);
+          baublePos.forEach(function (b, i) {
+            dummy.position.set(b.p.x, b.p.y + b.s * 0.95, b.p.z);
+            dummy.quaternion.identity(); dummy.scale.setScalar(b.s); dummy.updateMatrix();
+            capInst.setMatrixAt(i, dummy.matrix);
+          });
+          tree.add(capInst);
+
+          /* 红金螺旋彩带：两条宽带沿叶面外侧螺旋而下，相位差半圈；
+             半径 coneR+0.98，整圈在针叶外，不被叶子截断 */
+          function ribbon(color, phase, metal, rough) {
+            var steps = 150, turns = 2.6, yTop = 6.45, yBot = 1.8, w = 0.17;
+            var positions = [], normals = [], indices = [];
+            for (var i = 0; i <= steps; i++) {
+              var f = i / steps;
+              var y = yTop + (yBot - yTop) * f;
+              var a = phase + f * turns * Math.PI * 2;
+              var R = coneR(y) + 0.98;
+              var cx = Math.cos(a), sz = Math.sin(a);
+              var dR = -3.05 / 5.9;
+              var U = new THREE.Vector3(cx * dR, 1, sz * dR).normalize();
+              var N = new THREE.Vector3(cx, -dR, sz).normalize();
+              positions.push(cx * R - U.x * w, y - U.y * w, sz * R - U.z * w,
+                             cx * R + U.x * w, y + U.y * w, sz * R + U.z * w);
+              normals.push(N.x, N.y, N.z, N.x, N.y, N.z);
+              if (i < steps) { var kk = i * 2; indices.push(kk, kk + 1, kk + 2, kk + 1, kk + 3, kk + 2); }
+            }
+            var g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+            g.setIndex(indices);
+            var mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+              color: color, roughness: rough, metalness: metal, side: THREE.DoubleSide, envMapIntensity: 1.15
+            }));
+            mesh.castShadow = true;
+            return mesh;
+          }
+          tree.add(ribbon(0xc21725, 0, 0.25, 0.34));
+          tree.add(ribbon(0xd4af37, Math.PI, 0.9, 0.28));
+
+          /* 灯串：小灯泡挂在外层针叶簇尖端（避开已挂彩球的簇），
+             四色自发光，亮度在动画里轻轻闪；光晕精灵跟随同一批位置 */
+          var bulbCols = [0xffc46b, 0xff5a4d, 0x4dc3ff, 0x7dff8a];
+          var bulbMats = [];
+          var bulbLists = bulbCols.map(function () { return []; });
+          pickOuterTufts(12, 9, 1.75, 6.65).forEach(function (tf, li) {
+            bulbLists[li % 4].push(tuftTip(tf, 0.48, 0.08, 0.02));
+          });
+          bulbCols.forEach(function (bc2, k) {
+            var bm = new THREE.MeshStandardMaterial({ color: 0x181818, emissive: new THREE.Color(bc2), emissiveIntensity: 2.0, roughness: 0.4 });
+            bulbMats.push(bm);
+            var inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 8, 6), bm, bulbLists[k].length);
+            bulbLists[k].forEach(function (p, i) {
+              dummy.position.copy(p); dummy.quaternion.identity(); dummy.scale.setScalar(1); dummy.updateMatrix();
+              inst.setMatrixAt(i, dummy.matrix);
+            });
+            tree.add(inst);
+          });
+          scene.userData.twinkleMats = bulbMats;
+
+          /* 双面金星星：五角星拉伸成实体，正反面都看得见，带光晕 */
+          var starGlowTex = (function () {
+            var cv = document.createElement('canvas');
+            cv.width = cv.height = 128;
+            var c = cv.getContext('2d');
+            var g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.25, 'rgba(255,255,255,.55)');
+            g.addColorStop(0.6, 'rgba(255,255,255,.14)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            c.fillStyle = g;
+            c.fillRect(0, 0, 128, 128);
+            return new THREE.CanvasTexture(cv);
+          })();
+          bulbLists.forEach(function (list) {
+            list.forEach(function (p, i) {
+              if (i % 6 !== 0) return;
+              var sp = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: starGlowTex, color: 0xffd9a0, transparent: true, opacity: 0.45,
+                blending: THREE.AdditiveBlending, depthWrite: false
+              }));
+              sp.scale.set(0.34, 0.34, 1);
+              sp.position.copy(p);
+              tree.add(sp);
+            });
+          });
+          var starShape = new THREE.Shape();
+          for (var si = 0; si < 10; si++) {
+            var sa = Math.PI / 2 + si * Math.PI / 5;
+            var sr = si % 2 === 0 ? 0.46 : 0.19;
+            var sx = Math.cos(sa) * sr, sy = Math.sin(sa) * sr;
+            if (si === 0) starShape.moveTo(sx, sy); else starShape.lineTo(sx, sy);
+          }
+          starShape.closePath();
+          var starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+          starGeo.center();
+          var starMat = new THREE.MeshStandardMaterial({ color: 0xffc21f, roughness: 0.25, metalness: 0.9, emissive: new THREE.Color(0xff9d2e), emissiveIntensity: 0.4, envMapIntensity: 1.3 });
+          var star = new THREE.Mesh(starGeo, starMat);
+          star.position.y = 7.18;
+          star.castShadow = true;
+          tree.add(star);
+          scene.userData.starMat = starMat;
+          var starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: starGlowTex, color: 0xffbe64, transparent: true, opacity: 0.85,
+            blending: THREE.AdditiveBlending, depthWrite: false
+          }));
+          starGlow.scale.set(2.0, 2.0, 1);
+          starGlow.position.y = 7.18;
+          tree.add(starGlow);
+
+          tree.position.y = -0.03;   /* 树裙/根部压进雪面 3 厘米，低角度不悬空 */
+          scene.add(tree);
+          /* 树到位了：若第一帧已经画出，加载层这时才可以撤（见 maybeDismissLoader） */
+          maybeDismissLoader();
+        };
+        try { buildMainTree(); } catch (e) { if (window.console) console.warn('主树没能摆出来，已跳过、继续出画面：', e); }
+
+        /* 缎面织纹凹凸：礼物盒丝带还在用 */
+        var weaveBump = (function () {
+          var cv = document.createElement('canvas');
+          cv.width = cv.height = 128;
+          var c = cv.getContext('2d');
+          c.fillStyle = '#808080';
+          c.fillRect(0, 0, 128, 128);
+          for (var y = 0; y < 128; y += 3) {
+            c.fillStyle = (y / 3) % 2 ? '#8c8c8c' : '#747474';
+            c.fillRect(0, y, 128, 1);
+          }
+          for (var x = 0; x < 128; x += 3) {
+            c.fillStyle = 'rgba(160,160,160,.35)';
+            c.fillRect(x, 0, 1, 128);
+          }
+          var tex = new THREE.CanvasTexture(cv);
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+          return tex;
+        })();
+
+        /* 径向渐变光晕贴图：树下光池、远景彩灯、窗光光斑都用它 */
+        var glowTexture = (function () {
+          var cv = document.createElement('canvas');
+          cv.width = cv.height = 128;
+          var c = cv.getContext('2d');
+          var g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+          g.addColorStop(0, 'rgba(255,255,255,1)');
+          g.addColorStop(0.25, 'rgba(255,255,255,.55)');
+          g.addColorStop(0.6, 'rgba(255,255,255,.14)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          c.fillStyle = g;
+          c.fillRect(0, 0, 128, 128);
+          return new THREE.CanvasTexture(cv);
+        })();
+
+        setStep('正在摆礼物…');
+        await yieldFrame();
+
+        /* 雪地高度函数：和下面雪地网格用的是同一套起伏公式，
+           雪路、孩子站位、装扮礼物盒都要贴着地面走，先在这里备一份 */
+        var groundH = window.__xmas.groundH = function (x, z) {
+          var r = Math.hypot(x, z);
+          var lift = Math.min(1, Math.max(0, (r - 4.5) / 7));
+          var ly = -z;
+          /* 远处起伏渐渐收平并略下沉：雪面放大后边缘沉进雾里，
+             手调俯视/低角度不露出浮空的地面边；r<20 场景内不变 */
+          var far = Math.min(1, Math.max(0, (34 - r) / 14));
+          far = far * far * (3 - 2 * far);
+          return (Math.sin(x * 0.55 + 1.7) * Math.cos(ly * 0.48 - 0.6) * 0.16
+                + Math.sin(x * 1.35 - ly * 0.9) * 0.07
+                + Math.sin(r * 0.8) * 0.05) * lift * far
+                - 0.35 * Math.min(1, Math.max(0, (r - 34) / 26));
+        };
+
+        /* 构图布局唯一定义（2026-12-14 用户定）：孩子在主树靠车组
+           来向的一侧（树右前）面朝圣诞老人欢迎，不隔着树；车组在
+           北侧远处驶向孩子，驯鹿离树约 9.7 米、雪橇约 12.7 米（旧
+           摆位 5/8 米，用户说太近）；印迹从雪橇后向北延伸再弯向
+           远处渐隐，路线与主树、冷杉保持净空。冷杉过滤、车组、
+           印迹、孩子、雪丘禁区都引用这一份，不各写一份坐标 */
+        var LAYOUT = {
+          head: 0.017,   /* 行进方向：模型朝 +Z，rotation.y=head 即朝孩子 */
+          deer: [4.50, -8.70],
+          sleigh: [4.45, -11.85],
+          kids: [
+            { x: 5.15, z: -0.15, rot: 2.98, s: 1.30 },
+            { x: 4.15, z: 0.75, rot: 2.94, s: 1.26 }
+          ],
+          track: [[4.45, -11.85], [4.55, -15.2], [3.90, -18.8], [2.70, -23.5], [1.10, -29.0], [-0.90, -36.0]]
+        };
+        function distToTrack(x, z) {
+          var best = 1e9;
+          for (var i = 0; i < LAYOUT.track.length - 1; i++) {
+            var a = LAYOUT.track[i], b = LAYOUT.track[i + 1];
+            var dx = b[0] - a[0], dz = b[1] - a[1];
+            var t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz)));
+            best = Math.min(best, Math.hypot(x - (a[0] + t * dx), z - (a[1] + t * dz)));
+          }
+          return best;
+        }
+
+        /* 场景布置整段单独兜底：礼物、雪地、夜空、房子、路灯、雪人、雪丘
+           任何一步在这台手机上抛错，都只跳过剩下的布置、照常进动画出画面，
+           不再像以前那样一步错就整页死在加载层 */
+        try {
+
+        /* ================= 树下礼物盒 ================= */
+        (function gifts() {
+          var defs = [
+            { x: -2.35, z: 1.15, s: 0.95, box: 0x1f9d4d, rib: 0xe63946, rot: 0.4 },
+            { x: 2.3, z: 1.35, s: 0.85, box: 0x2456c8, rib: 0xf4f8ff, rot: -0.3 },
+            { x: -1.55, z: 2.2, s: 0.62, box: 0x8338ec, rib: 0xffd60a, rot: 0.9 },
+            { x: 1.5, z: 2.35, s: 0.7, box: 0xf2a007, rib: 0xd90429, rot: 0.2 },
+            { x: 2.65, z: -0.5, s: 0.66, box: 0xe75480, rib: 0xf4f8ff, rot: -0.7 },
+            { x: -2.7, z: -0.35, s: 0.72, box: 0x0e9594, rib: 0xffd60a, rot: 0.55 },
+            { x: 0.35, z: 2.75, s: 0.55, box: 0xd90429, rib: 0xffc21f, rot: -0.15 }
+          ];
+          /* 包装纸纹理：细噪点哑光纸面，和金属丝带的反光拉开对比 */
+          var paperTex = (function () {
+            var cv = document.createElement('canvas');
+            cv.width = cv.height = 128;
+            var c = cv.getContext('2d');
+            c.fillStyle = '#f2f2f2';
+            c.fillRect(0, 0, 128, 128);
+            for (var i = 0; i < 1500; i++) {
+              var g2 = 225 + Math.floor(Math.random() * 30);
+              c.fillStyle = 'rgb(' + g2 + ',' + g2 + ',' + g2 + ')';
+              c.fillRect(Math.random() * 128, Math.random() * 128, 1.5, 1.5);
+            }
+            var tex = new THREE.CanvasTexture(cv);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+          })();
+          defs.forEach(function (d) {
+            var g = new THREE.Group();
+            var paperMat = new THREE.MeshStandardMaterial({ map: paperTex, color: d.box, roughness: 0.88, metalness: 0.0 });
+            var body = new THREE.Mesh(new THREE.BoxGeometry(d.s, d.s * 0.72, d.s), paperMat);
+            body.position.y = d.s * 0.36;
+            body.castShadow = true; body.receiveShadow = true;
+            var lid = new THREE.Mesh(new THREE.BoxGeometry(d.s * 1.06, d.s * 0.14, d.s * 1.06), paperMat);
+            lid.position.y = d.s * 0.79;
+            lid.castShadow = true;
+            var ribMat = new THREE.MeshStandardMaterial({
+              color: d.rib, roughness: 0.3, metalness: 0.45, envMapIntensity: 1.1,
+              bumpMap: weaveBump, bumpScale: 0.15
+            });
+            var r1 = new THREE.Mesh(new THREE.BoxGeometry(d.s * 1.08, d.s * 0.88, d.s * 0.16), ribMat);
+            r1.position.y = d.s * 0.44;
+            var r2 = new THREE.Mesh(new THREE.BoxGeometry(d.s * 0.16, d.s * 0.88, d.s * 1.08), ribMat);
+            r2.position.y = d.s * 0.44;
+            /* 立体蝴蝶结：双环 + 结心 + 两条斜垂的飘带尾，尾端剪燕尾口的斜面 */
+            var bowMat = ribMat;
+            var b1 = new THREE.Mesh(new THREE.TorusGeometry(0.09 * d.s + 0.03, 0.028, 8, 16), bowMat);
+            b1.position.set(-0.07 * d.s - 0.02, d.s * 0.95, 0); b1.rotation.y = 0.5; b1.rotation.x = -0.25;
+            var b2 = b1.clone();
+            b2.position.x = -b1.position.x; b2.rotation.y = -0.5;
+            var knot = new THREE.Mesh(new THREE.SphereGeometry(0.045 * d.s + 0.02, 10, 8), bowMat);
+            knot.scale.set(1.25, 0.8, 0.8);
+            knot.position.y = d.s * 0.93;
+            var tailGeo = new THREE.BoxGeometry(0.07 * d.s + 0.02, 0.3 * d.s + 0.08, 0.015);
+            var t1 = new THREE.Mesh(tailGeo, bowMat);
+            t1.position.set(-0.09 * d.s - 0.03, d.s * 0.78, 0.01);
+            t1.rotation.z = 0.5; t1.rotation.x = 0.15;
+            var t2 = t1.clone();
+            t2.position.x = -t1.position.x; t2.rotation.z = -0.5;
+            g.add(body); g.add(lid); g.add(r1); g.add(r2); g.add(b1); g.add(b2); g.add(knot); g.add(t1); g.add(t2);
+            g.position.set(d.x, groundH(d.x, d.z) - 0.02, d.z);   /* 盒底压进雪面，不悬空 */
+            g.rotation.y = d.rot;
+            scene.add(g);
+          });
+        })();
+
+        setStep('正在铺雪地…');
+        await yieldFrame();
+
+        /* ================= 雪地与远景 ================= */
+        /* 雪地：圆盘顶点加起伏噪点（树脚附近压平），roughness 0.85 的哑光雪面 */
+        var ground = (function () {
+          /* 雪面放大到 190 米：手调俯视/低角度/拉远时边缘沉进雾里，
+             不露出浮空的地面边；高度与 groundH 同一公式，物体贴地
+             的算法和实际雪面一致（平面局部 y 旋转后对应世界 -z） */
+          var geo = new THREE.PlaneGeometry(190, 190, 128, 128);
+          var posA = geo.attributes.position;
+          for (var i = 0; i < posA.count; i++) {
+            var x = posA.getX(i), y = posA.getY(i);
+            posA.setZ(i, groundH(x, -y));
+          }
+          geo.computeVertexNormals();
+          var m = new THREE.Mesh(geo, MAT.snow);
+          m.rotation.x = -Math.PI / 2;
+          m.receiveShadow = true;
+          return m;
+        })();
+        scene.add(ground);
+
+        /* 树下暖光池：树冠里 3 盏点光源 + 108 颗灯串照到树脚雪地上的暖色光斑，
+           和路灯、小屋窗光一样——有灯就有光斑，亮度随树灯强度 */
+        var treePool = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2),
+          new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffaa44, transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, depthWrite: false }));
+        treePool.rotation.x = -Math.PI / 2;
+        treePool.position.y = 0.03;
+        scene.add(treePool);
+
+        /* 雪地脚印：一条绕到树边的小径，浅色压痕左右交替，像有人刚走过 */
+        (function footprints() {
+          var mat = new THREE.MeshStandardMaterial({ color: 0xdbe7f7, roughness: 1, metalness: 0 });
+          var geo = new THREE.CircleGeometry(0.16, 14);
+          for (var i = 0; i < 11; i++) {
+            var f = i / 10;
+            var side = (i % 2 === 0) ? -0.17 : 0.17;
+            var m = new THREE.Mesh(geo, mat);
+            m.rotation.x = -Math.PI / 2;
+            m.rotation.z = Math.sin(f * 2.2) * 0.5 + (i % 2 === 0 ? 0.15 : -0.15);
+            var fx = Math.sin(f * 2.2) * 1.1 + 0.4 + side, fz = 9.5 - f * 6.4;
+            m.position.set(fx, groundH(fx, fz) + 0.012, fz);
+            m.scale.set(1, 1.7, 1);
+            m.receiveShadow = true;
+            scene.add(m);
+          }
+        })();
+
+        (function backdropTrees() {
+          /* 远景松树：vinish 带雪冷杉 GLB（真冷杉贴图，雪顶 + 雪环 + 彩灯，
+             雪都长在模型上），同一棵克隆 16 棵绕场一圈，大小朝向各异；
+             原来手搭的枝条模板、雪团、雪帽整体撤掉 */
+          /* 取景要稳定：冷杉摆位用固定种子随机数，每次打开都是同一套布局。
+             原来用 Math.random() 每轮重抽，某次打开正好有棵树挡在房子前面
+             （2026-12-13 实测：100855 那次面包房就被冷杉挡没了；相机没动，
+             是树的位置抽变了）。主树/雪花/星星的随机不动，只定死这圈冷杉
+             和远处小彩灯。 */
+          var _seed = 20261213;
+          function srand() { _seed |= 0; _seed = _seed + 0x6D2B79F5 | 0; var t = Math.imul(_seed ^ _seed >>> 15, 1 | _seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+          function sRand(a, b) { return a + srand() * (b - a); }
+          var treePos = [];
+          for (var i = 0; i < 16; i++) {
+            var a = (i / 16) * Math.PI * 2 + sRand(-0.16, 0.16);
+            /* 给打开页面时的默认镜头留一条无遮挡的观景通道：通道必须对准
+               相机实际所在的方位。相机偏航角 theta=0.68 是绕 Y 轴从 +Z 量起的，
+               相机位置方向 (sin0.68, cos0.68)=(0.63, 0.78)；而这里的摆位角 a 是
+               从 +X 量起的（x=cos a, z=sin a），换算后相机方位 a=atan2(0.78, 0.63)
+               ≈0.89——上一版把通道错开在 0.6，正对镜头的 0.89 附近没清，
+               冷杉（高 4.2、放大后近 7.6）一旦落进镜头与主树之间就整幅挡死。
+               现在通道以 0.97 为中心、±0.42 内不放树（0.89 落在通道内），雪人（方位约 0.66）
+               也站在这条通道里；通道外的树照常绕场一圈 */
+            var da = Math.atan2(Math.sin(a - 0.97), Math.cos(a - 0.97));
+            if (Math.abs(da) < 0.42) a += (da >= 0 ? 0.55 : -0.55);
+            var r = sRand(13, 20);
+            treePos.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, s: sRand(0.85, 1.8), rot: srand() * Math.PI });
+          }
+          /* 房子的位置不放冷杉，免得树挡住房子或穿进屋体
+             （坐标和 buildVillage 里的房子摆位保持一致；后四处是
+             2026-12-14 补的空地小房子，同样留净空） */
+          var houseSpots = [[-13.6, -5.3], [-1.5, -13.7], [-0.4, -20.3],
+                            [6.0, 15.0], [12.8, -4.2], [11.5, -15.5], [-10.5, -17.5]];
+          treePos = treePos.filter(function (tp) {
+            return !houseSpots.some(function (hs) { return Math.hypot(tp.x - hs[0], tp.z - hs[1]) < 3.4; });
+          });
+          /* 再加一道保险：不管种子怎么取，冷杉不许站在相机到房子的视线上
+             （平面离视线段 < 2.5 米、且在相机与房子之间），免得挡住房子。
+             竖屏相机在 (21.4, 26.4)（距离 34、方位角 0.68），桌面相机在
+             (11.7, 14.5)（距离 18.6），两条视线都算 */
+          /* 视线保险只管原三栋：补的四栋在画面边缘/前景，冷杉在它们
+             前面是正常村落层次；若也纳入会误删五棵冷杉 */
+          [[21.4, 26.4], [11.7, 14.5]].forEach(function (cam) {
+            treePos = treePos.filter(function (tp) {
+              return !houseSpots.slice(0, 3).some(function (hs) {
+                var dx = hs[0] - cam[0], dz = hs[1] - cam[1];
+                var len2 = dx * dx + dz * dz;
+                var t = ((tp.x - cam[0]) * dx + (tp.z - cam[1]) * dz) / len2;
+                if (t <= 0 || t >= 1) return false;
+                var px = cam[0] + t * dx, pz = cam[1] + t * dz;
+                return Math.hypot(tp.x - px, tp.z - pz) < 2.5;
+              });
+            });
+          });
+          /* 印迹走廊净空（2026-12-14 用户：雪橇雪印不要和树干涉）：
+             冷杉离印迹路线 3.6 米内不放，拖尾不穿树冠、不擦树 */
+          treePos = treePos.filter(function (tp) { return distToTrack(tp.x, tp.z) > 3.6; });
+          if (MODELS.fir) {
+            /* 冷杉自带树干（半径 0.16）大半截被雪环和低枝盖住：克隆前先给
+               模板包一根略粗的棕干（半径 0.19，包住自带干、不打架），
+               地面到枝叶下方这一截保证看得见 */
+            var firTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.85, 8), trunkMatShared);
+            firTrunk.position.y = 0.42;
+            firTrunk.castShadow = true; firTrunk.receiveShadow = true;
+            MODELS.fir.scene.add(firTrunk);
+            /* 冷杉的雪看着假（2026-12-14 用户点名：旁边的树和树上的雪
+               状态不好）：雪是整齐的白环、一层一层像蛋糕，树形是
+               标准圆锥。改法三件：①雪色压暗成蓝灰、粗糙度拉满，
+               夜里不发亮；②雪和绿叶的顶点按角度+高度做确定性
+               扰动——雪环有的地方往里收、露出绿叶，有的地方外凸，
+               环边上下错开，不再是整圆；绿叶边缘同样打散，圆锥
+               轮廓变毛糙。扰动是位置的函数，共享顶点结果一致、
+               不会裂面。③彩灯泡压暗：旁边的树是野树不是圣诞树，
+               不该挂满发光彩灯。改的是模板，16 棵克隆共用 */
+            MODELS.fir.scene.traverse(function (o) {
+              if (!o.isMesh) return;
+              (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (mt) {
+                if (!mt) return;
+                if (mt.name === 'Snow') { mt.color.set(0xaebfd4); mt.roughness = 1.0; }
+                if (mt.name === 'Fir_Green') { mt.emissive = new THREE.Color(0x0a180a); }
+                if (mt.name && mt.name.indexOf('Bulb_') === 0) { mt.emissiveIntensity = 0.25; }
+              });
+              var mtName = (Array.isArray(o.material) ? o.material[0] : o.material) || {};
+              if ((mtName.name === 'Snow' || mtName.name === 'Fir_Green') && o.geometry && o.geometry.attributes.position) {
+                var pa = o.geometry.attributes.position;
+                var isSnow = mtName.name === 'Snow';
+                for (var vi = 0; vi < pa.count; vi++) {
+                  var vx = pa.getX(vi), vy = pa.getY(vi), vz = pa.getZ(vi);
+                  var vr = Math.hypot(vx, vz);
+                  if (vr < 0.05 || vy < 0.05) continue;   /* 树干附近和地面雪环不动 */
+                  var va = Math.atan2(vz, vx);
+                  var n1 = Math.sin(va * 5 + vy * 2.7) * 0.5 + Math.sin(va * 11 - vy * 5.1) * 0.3 + Math.sin(va * 23 + vy * 9.3) * 0.2;
+                  var n2 = Math.sin(va * 7 - vy * 3.9 + 1.7) * 0.6 + Math.sin(va * 17 + vy * 6.2) * 0.4;
+                  /* 雪：径向 0.84~1.02，收进去的地方绿叶露出来，环就断了；
+                     绿叶：径向 0.93~1.05，只打毛轮廓不改体型 */
+                  var rs = isSnow ? (0.905 + n1 * 0.115) : (0.99 + n1 * 0.06);
+                  pa.setX(vi, vx * rs);
+                  pa.setZ(vi, vz * rs);
+                  pa.setY(vi, vy + n2 * (isSnow ? 0.055 : 0.04));
+                }
+                pa.needsUpdate = true;
+                o.geometry.computeVertexNormals();
+              }
+            });
+            treePos.forEach(function (tp, ti) {
+              var f = prepModel(MODELS.fir.scene.clone(true));
+              /* 贴地：按地形高度落位并压进雪面 6 厘米，脚下再垫一圈
+                 雪领，斜坡上也不露悬空的树干底 */
+              f.position.set(tp.x, groundH(tp.x, tp.z) - 0.06, tp.z);
+              var collar = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), MAT.snow);
+              collar.scale.set(1.15 * tp.s, 0.18, 1.15 * tp.s);
+              collar.position.set(tp.x, groundH(tp.x, tp.z) - 0.05, tp.z);
+              collar.receiveShadow = true;
+              scene.add(collar);
+              /* 每棵高矮胖瘦不一样、微微倾斜：原来统一等比缩放，
+                 16 棵一个模子刻出来。倾斜角按序号取定值，不随机 */
+              var squash = 0.88 + ((ti * 37) % 10) / 10 * 0.24;
+              f.scale.set(tp.s * (2 - squash) * 0.96, tp.s * squash, tp.s * (2 - squash) * 0.96);
+              f.rotation.y = tp.rot;
+              f.rotation.z = (((ti * 53) % 7) - 3) * 0.008;
+              scene.add(f);
+            });
+          }
+          /* 远处悬空小彩灯已撤掉：没有载体、手调角度像物体飘在空中 */
+        })();
+
+        setStep('正在点亮星星…');
+        await yieldFrame();
+
+        /* ================= 夜空：渐变天幕 + 星星 + 月亮 ================= */
+        (function sky() {
+          var cv = document.createElement('canvas');
+          cv.width = 4; cv.height = 512;
+          var c = cv.getContext('2d');
+          var grad = c.createLinearGradient(0, 0, 0, 512);
+          grad.addColorStop(0, '#03040f');
+          grad.addColorStop(0.45, '#081026');
+          grad.addColorStop(0.75, '#101f47');
+          grad.addColorStop(0.92, '#27335f');
+          grad.addColorStop(1, '#3c3f63');
+          c.fillStyle = grad;
+          c.fillRect(0, 0, 4, 512);
+          var tex = new THREE.CanvasTexture(cv);
+          var dome = new THREE.Mesh(
+            new THREE.SphereGeometry(85, 32, 20),
+            new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false })
+          );
+          scene.add(dome);
+
+          /* 星星 */
+          var N = 800, pos = new Float32Array(N * 3);
+          for (var i = 0; i < N; i++) {
+            var a = Math.random() * Math.PI * 2;
+            var el = Math.asin(rand(0.12, 1)); /* 偏向天顶 */
+            var r = 78;
+            pos[i * 3] = Math.cos(a) * Math.cos(el) * r;
+            pos[i * 3 + 1] = Math.sin(el) * r;
+            pos[i * 3 + 2] = Math.sin(a) * Math.cos(el) * r;
+          }
+          var geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          var sc = document.createElement('canvas');
+          sc.width = sc.height = 32;
+          var sctx = sc.getContext('2d');
+          var sg = sctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+          sg.addColorStop(0, 'rgba(255,255,255,1)');
+          sg.addColorStop(0.35, 'rgba(255,244,214,.9)');
+          sg.addColorStop(1, 'rgba(255,244,214,0)');
+          sctx.fillStyle = sg;
+          sctx.fillRect(0, 0, 32, 32);
+          var stars = new THREE.Points(geo, new THREE.PointsMaterial({
+            size: 0.85, map: new THREE.CanvasTexture(sc), transparent: true,
+            depthWrite: false, fog: false, opacity: 0.95, color: 0xfff6dd
+          }));
+          stars.name = 'stars';
+          scene.add(stars);
+          scene.userData.stars = stars;
+
+          /* 月亮 + 光晕 */
+          var moon = new THREE.Mesh(new THREE.SphereGeometry(2.1, 24, 18),
+            new THREE.MeshBasicMaterial({ color: 0xe9e0c2, fog: false }));
+          moon.position.set(32, 31, -50);   /* 右上方空白夜空，不挡树顶和星星 */
+          scene.add(moon);
+          var hc = document.createElement('canvas');
+          hc.width = hc.height = 128;
+          var hctx = hc.getContext('2d');
+          var hg = hctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+          hg.addColorStop(0, 'rgba(255,240,190,.55)');
+          hg.addColorStop(0.5, 'rgba(255,240,190,.16)');
+          hg.addColorStop(1, 'rgba(255,240,190,0)');
+          hctx.fillStyle = hg;
+          hctx.fillRect(0, 0, 128, 128);
+          var halo = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: new THREE.CanvasTexture(hc), transparent: true, depthWrite: false, fog: false
+          }));
+          halo.scale.set(20, 20, 1);
+          halo.position.copy(moon.position);
+          scene.add(halo);
+        })();
+
+        /* 程序搭的小人物：ready_made 里没有现成的圣诞老人/人物模型，
+           按规矩程序搭——圣诞老人坐雪橇、两个孩子站在雪人旁 */
+        function makeSanta() {
+          var g = new THREE.Group();
+          var red = std(0xc22430, 0.55, 0);
+          var fur = std(0xf7f3ea, 0.9, 0);
+          var skin = std(0xf2c49b, 0.6, 0);
+          var black = std(0x1c1c22, 0.5, 0.15);
+          /* 坐姿腿：大腿向前、小腿垂下、黑靴子 */
+          [-0.14, 0.14].forEach(function (lx) {
+            var thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.09, 0.32, 10), red);
+            thigh.rotation.x = Math.PI / 2 - 0.18;
+            thigh.position.set(lx, -0.03, 0.20); thigh.castShadow = true; g.add(thigh);
+            var shin = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.26, 10), red);
+            shin.position.set(lx, -0.17, 0.335); g.add(shin);
+            var boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24), black);
+            boot.position.set(lx, -0.30, 0.40); g.add(boot);
+          });
+          /* 圆肚子 + 黑腰带金扣 + 白毛边 */
+          var torso = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), red);
+          torso.scale.set(0.31, 0.37, 0.27); torso.position.y = 0.33; torso.castShadow = true; g.add(torso);
+          var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.315, 0.09, 18), black);
+          belt.position.y = 0.17; g.add(belt);
+          var buckle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.085, 0.03), std(0xd4af37, 0.3, 0.9));
+          buckle.position.set(0, 0.17, 0.29); g.add(buckle);
+          var trim = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.36, 0.02), fur);
+          trim.position.set(0, 0.40, 0.265); trim.rotation.x = -0.08; g.add(trim);
+          var collar = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.05, 10, 18), fur);
+          collar.rotation.x = Math.PI / 2; collar.position.y = 0.63; g.add(collar);
+          /* 头、白胡子、红鼻头 */
+          var head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 14), skin);
+          head.position.y = 0.84; head.castShadow = true; g.add(head);
+          var beard = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 12), fur);
+          beard.scale.set(0.165, 0.21, 0.115); beard.position.set(0, 0.685, 0.075); g.add(beard);
+          var nose = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), std(0xe88a7a, 0.55, 0));
+          nose.position.set(0, 0.83, 0.185); g.add(nose);
+          [-0.068, 0.068].forEach(function (ex) {
+            var eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), black);
+            eye.position.set(ex, 0.885, 0.172); g.add(eye);
+          });
+          /* 红帽：白边 + 锥帽 + 白球 */
+          var brim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.042, 10, 18), fur);
+          brim.rotation.x = Math.PI / 2; brim.position.y = 0.965; g.add(brim);
+          var hat = new THREE.Mesh(new THREE.ConeGeometry(0.185, 0.34, 14), red);
+          hat.position.set(0, 1.13, -0.02); hat.rotation.x = -0.22; hat.castShadow = true; g.add(hat);
+          var pom = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), fur);
+          pom.position.set(0, 1.28, -0.095); g.add(pom);
+          /* 左臂垂在腿边；右臂举起招手（动画里摆动） */
+          var armL = new THREE.Group(); armL.position.set(-0.30, 0.52, 0.02); armL.rotation.z = 2.62;
+          var aL = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.30, 10), red);
+          aL.position.y = 0.15; aL.castShadow = true; armL.add(aL);
+          var mL = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), skin);
+          mL.position.y = 0.33; armL.add(mL); g.add(armL);
+          var armR = new THREE.Group(); armR.position.set(0.30, 0.54, 0.02); armR.rotation.z = -0.58;
+          armR.userData.baseZ = -0.58;
+          var aR = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.068, 0.30, 10), red);
+          aR.position.y = 0.15; aR.castShadow = true; armR.add(aR);
+          var cuff = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.028, 8, 14), fur);
+          cuff.rotation.x = Math.PI / 2; cuff.position.y = 0.29; armR.add(cuff);
+          var mR = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), skin);
+          mR.position.y = 0.37; armR.add(mR); g.add(armR);
+          (scene.userData.waveArms = scene.userData.waveArms || []).push(armR);
+          g.scale.setScalar(0.8);
+          return g;
+        }
+
+        /* ================= 村子：vinish 三栋房子 + 雪橇驯鹿 =================
+           积雪小屋、玩具店、面包房都是 GLB 成品：雪顶厚实、窗户透暖光，
+           原来手搭的房子、屋顶雪包、雪檐、冰挂整体撤掉。
+           模型宽约 6.2，统一按 0.6~0.7 倍缩放摆进村子。
+           摆位按竖屏默认镜头（距离 34、视场角 72°、方位角 0.68、
+           注视点 3.0，见 frameCamera）的投影逐项验算排：竖屏里树冠
+           投影占近半幅，小屋单独留在树后左侧、右缘清开树冠主体；
+           玩具店保持树后右侧不动；面包房排到玩具店右后方更深处，
+           画面上落在右缘内侧。投影横坐标（390 宽画面，单位 px）：
+           小屋 [71.7, 134.8]、玩具店 [264.2, 313.0]、面包房
+           [314.4, 370.6]——竖屏首帧里三栋完整入框、最窄余量约
+           19px，三栋互不遮挡 */
+        buildVillage = function () {
+          if (villageBuilt) return;
+          if (!MODELS.cottage && !MODELS.toyShop && !MODELS.bakery && !MODELS.sleigh && !MODELS.reindeer) return;
+          villageBuilt = true;
+          var defs = [
+            { key: 'cottage', x: -13.6, z: -5.3, rot: 0.6, s: 0.68 },
+            { key: 'toyShop', x: -1.5, z: -13.7, rot: 0.45, s: 0.62 },
+            { key: 'bakery', x: -0.4, z: -20.3, rot: 0.75, s: 0.65 },
+            /* 空地补房（2026-12-14 用户：空的地方再复制几个小房子）：
+               克隆现有三款模型分占空地——正南前景小屋填竖屏下半幅
+               空雪，东侧面包房、右后小屋、左后玩具店填俯视四周
+               空处。投影验算（竖屏 390 宽）：正南中心 x≈46 在左下
+               前景，不挡主树/孩子/雪人；左后 x≈225 在主树后方
+               探头；东侧与右后在竖屏框外、横屏和俯视可见（右前
+               景放房会正挡雪橇，实测后改到东侧）。离印迹路线
+               最近 7 米，不进走廊；离冷杉最近 3.9 米，不穿树冠；
+               朝向大小各有变化，不排成一排 */
+            { key: 'cottage', x: 6.0, z: 15.0, rot: 0.65, s: 0.50, clone: true },
+            { key: 'bakery', x: 12.8, z: -4.2, rot: 0.35, s: 0.56, clone: true },
+            { key: 'cottage', x: 11.5, z: -15.5, rot: 0.45, s: 0.60, clone: true },
+            { key: 'toyShop', x: -10.5, z: -17.5, rot: 0.80, s: 0.60, clone: true }
+          ];
+          defs.forEach(function (d) {
+            var gltf = MODELS[d.key];
+            if (!gltf) return;
+            var g = new THREE.Group();
+            g.add(prepModel(d.clone ? gltf.scene.clone(true) : gltf.scene));
+            /* 雪地基座：房子底座压进一圈积雪里，地形有起伏也不悬空、
+               不露墙脚缝（面包房处地形低 0.18 米，原来 y=0 整栋浮着） */
+            var foundation = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.65, 0.36, 24), MAT.snow);
+            foundation.scale.z = 0.82;
+            foundation.position.y = -0.11;
+            foundation.receiveShadow = true;
+            g.add(foundation);
+            /* 窗光外溢：屋前一盏暖色点光源 + 一片洒在雪地上的光斑，
+               和路灯一样有光必有斑，衬出模型窗户透出的暖光；
+               软件渲染环境下点光源太贵，只留光斑贴图 */
+            if (!softGL) {
+              var winLight = new THREE.PointLight(0xffb84d, 9, 9, 2);
+              winLight.position.set(0, 1.6, 3.4);
+              g.add(winLight);
+            }
+            var winPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.4),
+              new THREE.MeshBasicMaterial({ map: glowTexture, color: 0xffb84d, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false }));
+            winPool.rotation.x = -Math.PI / 2;
+            winPool.position.set(0, 0.04, 3.6);
+            g.add(winPool);
+            g.position.set(d.x, groundH(d.x, d.z) - 0.07, d.z);   /* 按地形贴地，基座埋进雪面 */
+            g.rotation.y = d.rot;
+            g.scale.setScalar(d.s);
+            scene.add(g);
+          });
+          /* 雪橇 + 驯鹿从北侧远处驶向树旁孩子（2026-12-14 用户
+             两次定构图：孩子在迎向车组一侧欢迎，车组离树再远一点，
+             印迹从远处渐隐且不和树干涉）。坐标见 LAYOUT 唯一定义：
+             驯鹿离树约 11 米、雪橇约 14 米，投影验算（竖屏 390 宽）
+             孩子 x≈252/276、驯鹿 x≈335、雪橇 x≈357，整组入框；
+             路灯杆 (6.4,-3.2) 投影 x≈320，在驯鹿左侧约 15px，不穿车组。
+             驯鹿在前、雪橇在后沿行进方向相距约 3.15 米 */
+          var HEAD = LAYOUT.head;
+          /* 落地高度：驯鹿蹄子、雪橇滑轨都在模型 y≈0（Blender 实测），
+             按地形高度落位，只留 1.5~2 厘米压在印迹带上，不悬空 */
+          var deerY = groundH(LAYOUT.deer[0], LAYOUT.deer[1]) + 0.015;
+          var sleighY = groundH(LAYOUT.sleigh[0], LAYOUT.sleigh[1]) + 0.02;
+          if (MODELS.sleigh) {
+            var sleigh = prepModel(MODELS.sleigh.scene);
+            sleigh.position.set(LAYOUT.sleigh[0], sleighY, LAYOUT.sleigh[1]);
+            sleigh.rotation.y = HEAD;
+            sleigh.scale.setScalar(1.15);
+            scene.add(sleigh);
+            var santa = makeSanta();
+            santa.position.set(0, 0.58, -0.30);
+            sleigh.add(santa);
+          }
+          if (MODELS.reindeer) {
+            var deer = prepModel(MODELS.reindeer.scene);
+            deer.position.set(LAYOUT.deer[0], deerY, LAYOUT.deer[1]);
+            deer.rotation.y = HEAD;
+            deer.scale.setScalar(1.1);
+            scene.add(deer);
+            playClips(MODELS.reindeer, deer, function (name) { return name === 'Idle'; });
+            /* 鹿身夜里太暗、挽具贴上去读不出（2026-12-14 绳子问题
+               一部分）：材质带一点自发光贴图微提亮，只提一点 */
+            deer.traverse(function (o) {
+              if (!o.isMesh) return;
+              (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (mt) {
+                if (mt && mt.map && !mt.emissiveMap) { mt.emissive = new THREE.Color(0x2b2b2b); mt.emissiveMap = mt.map; }
+              });
+            });
+          }
+          /* 驯鹿挽具 + 牵引绳（2026-12-13，替换写死端点的三条缰绳）：
+             原来只有三条扁皮带缰绳，端点是估计值（驯鹿 y 1.18/1.02、
+             雪橇 y 0.72/0.55），驯鹿身上没有真挽具、缰绳没有受力点。
+             新结构：锚点全部从模型局部包围盒按比例取——驯鹿局部盒
+             （Blender 实测 vinish reindeer.glb）：宽 0.61、高 2.15（含角）、
+             长 1.66（鼻子 Z +0.96、尾巴 Z -0.70）；躯干高 0.55~1.03、
+             宽 ±0.24，前腿 Z +0.31、后腿 Z -0.28~-0.40。雪橇局部盒
+             （vinish sleigh.glb）：宽 1.09、高 1.27、长 2.36（前头 Z +1.27、
+             后尾 Z -1.09），前脸在 Z +1.0 一带、高 0.5~0.9。
+             挽具 = 胸带（倾斜闭合环，绕胸前/肩部，顶在鬐甲、底在胸前）+
+             腹带（竖直闭合环，绕腹部，在前后腿之间）+ 两条背带（沿背部
+             连胸带和腹带）+ 两个黄铜牵引环（胸带两侧）；牵引绳 = 两条
+             独立扁皮带，从牵引环拉到雪橇前头。全部扁皮带（宽 0.05、
+             厚 0.01、深棕 0x3d2410、双面），不用圆管子。圣诞老人手里
+             的缰绳这轮不做，只做牵引结构。 */
+          if (MODELS.sleigh && MODELS.reindeer) {
+            var reinMat = new THREE.MeshStandardMaterial({ color: 0x9c6a34, roughness: 0.85, metalness: 0, emissive: new THREE.Color(0x3a2210), side: THREE.DoubleSide }); /* 2026-12-14：0x3d2410 太黑、0x6b3d1e 仍读不出；改浅一号皮色+微自发光，夜里对着深色鹿身和雪影都能读出是皮带 */
+            var brassMat = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.35, metalness: 0.85 });
+
+            /* 模型根局部空间里的包围盒：把各网格包围盒的 8 个角经
+               （根逆矩阵 × 网格世界矩阵）变到根局部空间再合并。模型
+               绕 Y 转了约 180 度，世界轴对齐的 Box3 直接量是错的 */
+            function localBox(root) {
+              root.updateWorldMatrix(true, true);
+              var inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+              var box = new THREE.Box3();
+              var m = new THREE.Matrix4();
+              var v = new THREE.Vector3();
+              var any = false;
+              root.traverse(function (o) {
+                if (!o.isMesh || !o.geometry) return;
+                if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+                var bb = o.geometry.boundingBox;
+                m.copy(inv).multiply(o.matrixWorld);
+                for (var i = 0; i < 8; i++) {
+                  v.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(m);
+                  box.expandByPoint(v);
+                }
+                any = true;
+              });
+              return any ? box : null;
+            }
+
+            /* 通用扁皮带：沿采样点列做矩形截面带状几何。widthRef 是皮带
+               宽面方向的参考（取与切线垂直的分量）：牵引绳用竖直（宽面
+               竖直、自然下垂），背带用驯鹿局部 X（宽面平贴背部），闭合
+               环带用环面法线（宽面贴着身体、宽度沿体轴）。closed 时首
+               尾相接成环 */
+            function strapMesh(pts, closed, w, t, widthRef, mat) {
+              var n = pts.length;
+              var pos = [], idx = [];
+              var up = widthRef.clone().normalize();
+              var tan = new THREE.Vector3(), W = new THREE.Vector3(), S = new THREE.Vector3();
+              var hw = w / 2, ht = t / 2;
+              for (var i = 0; i < n; i++) {
+                var p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+                if (!closed) {
+                  if (i === 0) p0 = p1;
+                  if (i === n - 1) p2 = p1;
+                }
+                tan.subVectors(p2, p0);
+                if (tan.lengthSq() < 1e-12) tan.set(0, 0, 1); else tan.normalize();
+                W.copy(up).addScaledVector(tan, -up.dot(tan));
+                if (W.lengthSq() < 1e-6) W.set(1, 0, 0); else W.normalize();
+                S.crossVectors(tan, W).normalize();
+                pos.push(
+                  p1.x + W.x * hw + S.x * ht, p1.y + W.y * hw + S.y * ht, p1.z + W.z * hw + S.z * ht,
+                  p1.x + W.x * hw - S.x * ht, p1.y + W.y * hw - S.y * ht, p1.z + W.z * hw - S.z * ht,
+                  p1.x - W.x * hw + S.x * ht, p1.y - W.y * hw + S.y * ht, p1.z - W.z * hw + S.z * ht,
+                  p1.x - W.x * hw - S.x * ht, p1.y - W.y * hw - S.y * ht, p1.z - W.z * hw - S.z * ht);
+              }
+              var segs = closed ? n : n - 1;
+              for (var j = 0; j < segs; j++) {
+                var r0 = j * 4, r1 = ((j + 1) % n) * 4;
+                idx.push(r0, r1, r1 + 1, r0, r1 + 1, r0 + 1);
+                idx.push(r0 + 2, r1 + 3, r1 + 2, r0 + 2, r0 + 3, r1 + 3);
+                idx.push(r0, r1 + 2, r1, r0, r0 + 2, r1 + 2);
+                idx.push(r0 + 1, r1 + 1, r1 + 3, r0 + 1, r1 + 3, r0 + 3);
+              }
+              var geo = new THREE.BufferGeometry();
+              geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+              geo.setIndex(idx);
+              geo.computeVertexNormals();
+              return new THREE.Mesh(geo, mat);
+            }
+
+            /* 沿二次贝塞尔采样（中点下垂 sag），给牵引绳和背带用 */
+            function bezierPts(a, mid, b, segs) {
+              var curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+              var pts = [];
+              for (var i = 0; i <= segs; i++) pts.push(curve.getPoint(i / segs));
+              return pts;
+            }
+
+            /* 闭合环带采样：中心 c、右向 right、上向 upVec（可倾斜）、
+               半径 rx/ry；返回 n 个点 */
+            function ellipsePts(c, right, upVec, rx, ry, n) {
+              var pts = [];
+              for (var i = 0; i < n; i++) {
+                var th = i / n * Math.PI * 2;
+                pts.push(new THREE.Vector3(
+                  c.x + right.x * rx * Math.cos(th) + upVec.x * ry * Math.sin(th),
+                  c.y + right.y * rx * Math.cos(th) + upVec.y * ry * Math.sin(th),
+                  c.z + right.z * rx * Math.cos(th) + upVec.z * ry * Math.sin(th)));
+              }
+              return pts;
+            }
+
+            /* 环带上半弧在给定 x 处的点（背带端点用）：取上半支 */
+            function bandTopPoint(c, rx, ry, upVec, x) {
+              var cs = Math.max(-1, Math.min(1, x / rx));
+              var sn = Math.sqrt(1 - cs * cs);
+              return new THREE.Vector3(c.x + x, c.y + ry * sn * upVec.y, c.z + ry * sn * upVec.z);
+            }
+
+            deer.updateWorldMatrix(true, true);
+            sleigh.updateWorldMatrix(true, true);
+            var deerBox = localBox(deer);
+            var sleighBox = localBox(sleigh);
+            if (deerBox && sleighBox) {
+              var dW = deerBox.max.x - deerBox.min.x;
+              var dH = deerBox.max.y - deerBox.min.y;
+              var dL = deerBox.max.z - deerBox.min.z;
+              var sW = sleighBox.max.x - sleighBox.min.x;
+              var sH = sleighBox.max.y - sleighBox.min.y;
+              var sL = sleighBox.max.z - sleighBox.min.z;
+
+              /* 胸带：倾斜 24 度的闭合环。顶在鬐甲（往后）、底在胸前
+                 （往前），刚好卡在前腿前面，不切腿、不卡脖子。
+                 中心高 0.40H（胸腔 0.64~1.0 的中点）、半高 0.077H+0.02、
+                 半宽 0.42W+0.02；Z 在 0.68L 处（前腿 Z +0.31 之前） */
+              var tilt = 24 * Math.PI / 180;
+              var chestUp = new THREE.Vector3(0, Math.cos(tilt), -Math.sin(tilt));
+              var chestN = new THREE.Vector3(0, Math.sin(tilt), Math.cos(tilt));
+              var chestC = new THREE.Vector3(0, deerBox.min.y + 0.40 * dH, deerBox.min.z + 0.68 * dL);
+              var chestRx = 0.42 * dW + 0.02, chestRy = 0.077 * dH + 0.02;
+              var chestPts = ellipsePts(chestC, new THREE.Vector3(1, 0, 0), chestUp, chestRx, chestRy, 48);
+              deer.add(strapMesh(chestPts, true, 0.05, 0.01, chestN, reinMat));
+
+              /* 腹带：竖直闭合环，绕腹部。Z 在 0.45L 处（前后腿之间），
+                 中心高 0.37H（躯干 0.57~1.03 的中点）、半高 0.107H+0.02、
+                 半宽 0.40W+0.02 */
+              var bellyUp = new THREE.Vector3(0, 1, 0);
+              var bellyN = new THREE.Vector3(0, 0, 1);
+              var bellyC = new THREE.Vector3(0, deerBox.min.y + 0.37 * dH, deerBox.min.z + 0.45 * dL);
+              var bellyRx = 0.40 * dW + 0.02, bellyRy = 0.107 * dH + 0.02;
+              var bellyPts = ellipsePts(bellyC, new THREE.Vector3(1, 0, 0), bellyUp, bellyRx, bellyRy, 48);
+              deer.add(strapMesh(bellyPts, true, 0.05, 0.01, bellyN, reinMat));
+
+              /* 两条背带：沿背部从胸带上半弧连到腹带上半弧，宽面平贴
+                 背部；端点和中点抬高 0.015 贴着背走，不扎进身体 */
+              var xSide = 0.16 * dW;
+              [-1, 1].forEach(function (s) {
+                var pA = bandTopPoint(chestC, chestRx, chestRy, chestUp, xSide * s);
+                var pB = bandTopPoint(bellyC, bellyRx, bellyRy, bellyUp, xSide * s);
+                pA.y += 0.015; pB.y += 0.015;
+                var mid = pA.clone().lerp(pB, 0.5); mid.y += 0.015;
+                deer.add(strapMesh(bezierPts(pA, mid, pB, 8), false, 0.042, 0.01, new THREE.Vector3(1, 0, 0), reinMat));
+              });
+
+              /* 两个黄铜牵引环：胸带两侧，受力点。环面竖直、沿牵引
+                 方向（环面法线是驯鹿局部 X），牵引绳从环心穿过去 */
+              var ringR = 0.045, ringTube = 0.011; /* 原来 0.055 金环过大，像卡通铃铛 */
+              var ringPos = [];
+              [-1, 1].forEach(function (s) {
+                var rp = new THREE.Vector3(chestRx * s, chestC.y, chestC.z);
+                var ring = new THREE.Mesh(new THREE.TorusGeometry(ringR, ringTube, 10, 24), brassMat);
+                ring.rotation.y = Math.PI / 2;
+                ring.position.copy(rp);
+                deer.add(ring);
+                ringPos.push(rp);
+              });
+
+              /* 两条独立牵引绳：环心（世界）→ 雪橇前头（世界），扁皮带、
+                 宽面竖直、中段微垂 0.08。雪橇锚点：前脸 X ±0.40W、
+                 高 0.45H、Z 在前头往里 0.10L */
+              var upWorld = new THREE.Vector3(0, 1, 0);
+              [-1, 1].forEach(function (s, i) {
+                var a = deer.localToWorld(ringPos[i].clone());
+                var b = sleigh.localToWorld(new THREE.Vector3(0.40 * sW * s, sleighBox.min.y + 0.45 * sH, sleighBox.max.z - 0.10 * sL));
+                var mid = a.clone().lerp(b, 0.5); mid.y -= 0.10;
+                scene.add(strapMesh(bezierPts(a, mid, b, 20), false, 0.055, 0.01, upWorld, reinMat));
+              });
+
+              /* 缰绳（2026-12-14 用户点名绳子状态不好，补上一直缺的
+                 这一对）：从驯鹿嘴边笼头两侧（头节点 (0,1.31,0.63)、
+                 嘴尖 z≈0.96，笼头红皮带在 x±0.086 一带）拉到圣诞老人
+                 膝前手边（雪橇局部 x±0.18、y0.95、z-0.05，老人坐在
+                 (0,0.58,-0.30)、手在膝前）。比牵引绳细（宽 0.02）、
+                 颜色浅一号、中段垂 0.20，像松松握在手里，不绷成直线 */
+              var reinLineMat = new THREE.MeshStandardMaterial({ color: 0xb57e42, roughness: 0.9, metalness: 0, emissive: new THREE.Color(0x3a2210), side: THREE.DoubleSide });
+              [-1, 1].forEach(function (s) {
+                var a = deer.localToWorld(new THREE.Vector3(0.085 * s, 1.16, 0.86));
+                var b = sleigh.localToWorld(new THREE.Vector3(0.18 * s, 0.95, -0.05));
+                var mid = a.clone().lerp(b, 0.5); mid.y -= 0.16;
+                scene.add(strapMesh(bezierPts(a, mid, b, 24), false, 0.035, 0.008, upWorld, reinLineMat));
+              });
+            }
+          }
+        };
+        buildVillage();
+
+        /* ================= 暖色路灯 ================= */
+        (function lamps() {
+          var poleMat = std(0x1d2436, 0.6, 0.6);
+          var glowTexCv = document.createElement('canvas');
+          glowTexCv.width = glowTexCv.height = 128;
+          var gx = glowTexCv.getContext('2d');
+          var gg = gx.createRadialGradient(64, 64, 4, 64, 64, 64);
+          gg.addColorStop(0, 'rgba(255,196,100,.85)');
+          gg.addColorStop(0.45, 'rgba(255,170,70,.28)');
+          gg.addColorStop(1, 'rgba(255,170,70,0)');
+          gx.fillStyle = gg;
+          gx.fillRect(0, 0, 128, 128);
+          var glowTex = new THREE.CanvasTexture(glowTexCv);
+          /* 四盏路灯全部带光：每盏都配 SpotLight + 地面光斑，逻辑统一，不再有的有、有的没有 */
+          var spots = [
+            { x: -5.6, z: 3.4, light: true }, { x: 7.6, z: 1.6, light: true },   /* 右前这盏在 (7.6, 1.6)：离雪人站位 (5.9, 4.4) 约 3.3，不贴不挡 */
+            { x: -6.4, z: -3.2, light: true }, { x: 6.4, z: -3.2, light: true }
+          ];
+          spots.forEach(function (s) {
+            var g = new THREE.Group();
+            var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.075, 3.1, 10), poleMat);
+            pole.position.y = 1.55;
+            pole.castShadow = true;
+            var cap = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 12), poleMat);
+            cap.position.y = 3.42;
+            var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12),
+              new THREE.MeshStandardMaterial({
+                color: 0x553a10, emissive: new THREE.Color(0xffbe64), emissiveIntensity: 3.2, roughness: 0.4
+              }));
+            bulb.position.y = 3.22;
+            var glow = new THREE.Sprite(new THREE.SpriteMaterial({
+              map: glowTex, transparent: true, depthWrite: false, opacity: 0.9
+            }));
+            glow.scale.set(2.6, 2.6, 1);
+            glow.position.y = 3.22;
+            g.add(pole); g.add(cap); g.add(bulb); g.add(glow);
+            /* 灯杆底座 + 脚下雪堆：杆子插进雪里，低角度不悬空 */
+            var lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.18, 12), poleMat);
+            lampBase.position.y = 0.06;
+            g.add(lampBase);
+            var lampSnow = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), MAT.snow);
+            lampSnow.scale.y = 0.28;
+            lampSnow.position.y = 0;
+            lampSnow.receiveShadow = true;
+            g.add(lampSnow);
+            if (s.light) {
+              /* 路灯向下打 SpotLight，在雪地上投出一片暖光斑；
+                 软件渲染环境下跳过聚光灯本体、保留光斑贴图（同小屋窗光的处理） */
+              if (!softGL) {
+                var spot = new THREE.SpotLight(0xffaa44, 55, 13, 0.62, 0.85, 1.6);
+                spot.position.y = 3.2;
+                spot.target.position.set(0, 0, 0);
+                g.add(spot); g.add(spot.target);
+              }
+              var pool = new THREE.Mesh(new THREE.CircleGeometry(1.55, 24),
+                new THREE.MeshBasicMaterial({ color: 0xffbe64, transparent: true, opacity: 0.19, blending: THREE.AdditiveBlending, depthWrite: false }));
+              pool.rotation.x = -Math.PI / 2;
+              pool.position.y = 0.035;
+              g.add(pool);
+            }
+            g.position.set(s.x, groundH(s.x, s.z) - 0.03, s.z);   /* 按地形贴地 */
+            scene.add(g);
+          });
+        })();
+
+        /* ================= 雪橇印迹：长拖尾向远处渐隐 =================
+           2026-12-14 用户定：车组离树再远、雪印从无限远慢慢消失、
+           不要和树干涉。路线见 LAYOUT.track：从雪橇后向北延伸约
+           25 米再弯向远处，离主树 13 米以上，冷杉已按走廊净空
+           过滤（3.6 米内不放）。做法：一条压实雪带 + 两条滑轨线，
+           颜色沿长度渐变回雪色（越远越淡直至消失，不在近处突然
+           断掉），滑轨线比雪带拖得更远。贴地高度只抬 3.5~5 厘米
+           并开 polygonOffset 防闪烁，俯视不像浮在雪上的带子 */
+        (function snowRoad() {
+          var pts = LAYOUT.track.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); });
+          var curve = new THREE.CatmullRomCurve3(pts);
+          var curveLen = curve.getLength();
+          var snowCol = new THREE.Color(0xf4f8ff);
+          function ribbon(width, yOff, color, offset, fadeLen) {
+            var N = 180, positions = [], colors = [], indices = [];
+            var baseCol = new THREE.Color(color);
+            for (var i = 0; i <= N; i++) {
+              var f = i / N;
+              var c = curve.getPoint(f);
+              var tg = curve.getTangent(f);
+              var px = -tg.z, pz = tg.x;
+              var cxp = c.x + px * offset, czp = c.z + pz * offset;
+              var lx = cxp - px * width / 2, lz = czp - pz * width / 2;
+              var rx = cxp + px * width / 2, rz = czp + pz * width / 2;
+              positions.push(lx, groundH(lx, lz) + yOff, lz, rx, groundH(rx, rz) + yOff, rz);
+              /* 渐隐：近雪橇最实，沿拖尾按距离淡回雪色 */
+              var fade = Math.pow(Math.max(0, 1 - (f * curveLen) / fadeLen), 1.35);
+              var col = snowCol.clone().lerp(baseCol, fade);
+              colors.push(col.r, col.g, col.b, col.r, col.g, col.b);
+              if (i < N) { var k = i * 2; indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+            }
+            var g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            g.setIndex(indices);
+            g.computeVertexNormals();
+            var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+              vertexColors: true, roughness: 1, metalness: 0,
+              polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+            }));
+            m.receiveShadow = true;
+            scene.add(m);
+          }
+          ribbon(1.3, 0.035, 0xa9c0dd, 0, 17);      /* 压实雪带：先淡掉 */
+          ribbon(0.30, 0.052, 0x6488bd, -0.38, 27); /* 滑轨印：拖得更远 */
+          ribbon(0.30, 0.052, 0x6488bd, 0.38, 27);  /* 滑轨印 */
+          /* 雪橇后近处一串蹄印，同样向远处渐淡 */
+          var fpGeo = new THREE.CircleGeometry(0.11, 12);
+          for (var i = 0; i < 10; i++) {
+            var dist = 0.7 + i * 0.55;
+            var f2 = dist / curveLen;
+            var c2 = curve.getPoint(f2);
+            var tg2 = curve.getTangent(f2);
+            var side2 = (i % 2 === 0) ? -0.16 : 0.16;
+            var fx = c2.x - tg2.z * side2, fz = c2.z + tg2.x * side2;
+            var fpCol = snowCol.clone().lerp(new THREE.Color(0xb9cbe4), Math.max(0, 1 - dist / 7));
+            var fp = new THREE.Mesh(fpGeo, new THREE.MeshStandardMaterial({ color: fpCol, roughness: 1, metalness: 0 }));
+            fp.rotation.x = -Math.PI / 2;
+            fp.rotation.z = Math.atan2(tg2.x, tg2.z) + (i % 2 === 0 ? 0.12 : -0.12);
+            fp.position.set(fx, groundH(fx, fz) + 0.065, fz);
+            fp.scale.set(1, 1.6, 1);
+            fp.receiveShadow = true;
+            scene.add(fp);
+          }
+        })();
+
+        /* ================= 两个孩子：站在圣诞树旁，面向驶来的圣诞老人 =================
+           成品模型（polyfork.dev：页面使用无需署名，模型文件 CC BY 4.0）：
+           女孩“Kid with a Flashlight”（绿连帽衫、双辫子、手电筒）、
+           男孩“Beginner Kid Skater”（黄头盔、蓝白条纹衫、护具），
+           各约 1.15 米高、最低点 y=0、脸朝 +Z；Idle 待机动画循环播。
+           原来程序搭的 makeKid（圆柱身子、球头、没脸）已撤掉。
+           站位演进：2026-12-13 挪到雪橇左前空雪地脸朝镜头；
+           2026-12-14 用户定构图，挪到圣诞树左旁、面向右后方驶来的
+           圣诞老人车组（见 buildKids 内注释） */
+        buildKids = function () {
+          if (kidsBuilt) return;
+          if (!MODELS.kidGirl || !MODELS.kidBoy) return;
+          kidsBuilt = true;
+          /* 2026-12-14 用户点名小孩状态不好：原来两人站得散（相距
+             1.8 米）、脸背光发黑、脚下没影子像贴在雪面上、穿的
+             还是滑板装。改：站近到相距约 1.1 米、朝向互相对着
+             雪橇一侧；加冬帽+围巾（女孩红、男孩藏青帽红围巾，
+             盖住黄头盔）；脚下加接触影；材质带一点自发光贴图、
+             正面补一盏暖光，脸能看清。模型本身还是那两个，
+             长相没换——换模型等用户拍板 */
+          /* 2026-12-14 用户定构图（俯视+低角度截图后修正）：孩子
+             在主树靠车组来向的一侧（树右前，坐标见 LAYOUT），
+             正对驶来的圣诞老人欢迎，不再隔着树；两人投影 x≈248/271
+             拉开不重叠，面朝北侧车组、略转出侧脸。冬帽围巾保留 */
+          var defs = [
+            { key: 'kidGirl', x: LAYOUT.kids[0].x, z: LAYOUT.kids[0].z, rot: LAYOUT.kids[0].rot, s: LAYOUT.kids[0].s, hat: 0xc22430, scarf: 0xc22430, hatY: 1.10, hatR: 0.145 },
+            { key: 'kidBoy', x: LAYOUT.kids[1].x, z: LAYOUT.kids[1].z, rot: LAYOUT.kids[1].rot, s: LAYOUT.kids[1].s, hat: 0x24406e, scarf: 0xc22430, hatY: 1.17, hatR: 0.165 }
+          ];
+          defs.forEach(function (d) {
+            var gltf = MODELS[d.key];
+            var g = prepModel(gltf.scene);
+            g.position.set(d.x, groundH(d.x, d.z) - 0.01, d.z);   /* 脚压进雪面 1 厘米，不悬空 */
+            g.rotation.y = d.rot;
+            g.scale.setScalar(d.s);
+            scene.add(g);
+            /* 脸和衣服提亮：自发光用自身贴图，只提一点，不发光 */
+            g.traverse(function (o) {
+              if (!o.isMesh) return;
+              (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (mt) {
+                if (mt && mt.map && !mt.emissiveMap) { mt.emissive = new THREE.Color(0x4d4d4d); mt.emissiveMap = mt.map; }
+              });
+            });
+            /* 冬帽：半球帽身 + 毛边 + 绒球；围巾：脖圈 + 前襟垂尾。
+               挂在模型根上（Idle 晃动幅度小，不脱头），尺寸按模型
+               局部坐标（身高约 1.15~1.25） */
+            var hatMat = std(d.hat, 0.9, 0), scarfMat = std(d.scarf, 0.9, 0), furMat = std(0xf7f3ea, 0.95, 0);
+            var cap = new THREE.Mesh(new THREE.SphereGeometry(d.hatR, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hatMat);
+            cap.position.y = d.hatY; cap.castShadow = true; g.add(cap);
+            var brim = new THREE.Mesh(new THREE.TorusGeometry(d.hatR * 0.96, 0.034, 8, 20), furMat);
+            brim.rotation.x = Math.PI / 2; brim.position.y = d.hatY + 0.015; g.add(brim);
+            var pom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), furMat);
+            pom.position.y = d.hatY + d.hatR * 0.92; g.add(pom);
+            var scarf = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.042, 8, 18), scarfMat);
+            scarf.rotation.x = Math.PI / 2 - 0.18; scarf.position.y = 0.93; scarf.castShadow = true; g.add(scarf);
+            var tail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.025), scarfMat);
+            tail.position.set(0.05, 0.78, 0.115); tail.rotation.x = 0.1; g.add(tail);
+            /* 脚下接触影：一片压暗的雪，脚才踩得住地 */
+            var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.48, 20),
+              new THREE.MeshBasicMaterial({ color: 0x5a6f96, transparent: true, opacity: 0.30, depthWrite: false }));
+            shadow.rotation.x = -Math.PI / 2;
+            shadow.position.set(d.x, groundH(d.x, d.z) + 0.02, d.z);
+            scene.add(shadow);
+            /* 2026-12-13：原来写 'Idle_body'，GLB 里动画就叫 'Idle'
+               （Blender 导入才改名叫 Idle_body），一个也匹配不上、动画
+               根本没播，孩子一直卡在绑定 T 形姿势、手臂平张。改回 'Idle'，
+               手臂自然下垂、待机晃动才播得出来 */
+            playClips(gltf, g, function (name) { return name === 'Idle'; });
+          });
+        };
+        try { buildKids(); } catch (e) {}
+        /* 小孩正面补一盏小暖光（2026-12-14）：两人站在树光边缘、
+           脸背光发黑；光放在他们朝镜头一侧，只照这一小片 */
+        var kidLight = new THREE.PointLight(0xffc98a, 7, 8, 2);
+        kidLight.position.set(6.4, 1.8, 1.6);   /* 跟到孩子新站位侧前方，侧脸和帽子围巾能亮 */
+        scene.add(kidLight);
+
+        /* ================= 雪人：vinish 雪人，站在主树右前方空地 =================
+           成品模型：针织围巾 + 礼帽 + 树枝手臂，最低点 y=0、脸朝 +Z；
+           原高 1.88，0.65 倍缩放后高约 1.22；转 0.6 弧度正对打开页面时的
+           镜头，前面留空不放树挡着；Wave 招手动画用 AnimationMixer 循环播 */
+        buildSnowman = function () {
+          if (!MODELS.snowman || snowmanBuilt) return;
+          snowmanBuilt = true;
+          var g = prepModel(MODELS.snowman.scene);
+          /* 落位 (5.9, 4.4)：离树心 7.4，仍远在树冠投影（半径 3.2）和礼物堆
+             （最远约 2.9）之外、最近的礼物盒也有 4.7，四周是空地。
+             上一版 (6.7, 5.1) 离镜头太近：按桌面默认镜头投影，脚底纵坐标
+             -1.12 已落到画面底边之外，只露出头和上半身，右臂还压在右下角
+             署名上。这次沿投影方向往画面内回收到 (5.9, 4.4)，桌面机位同步
+             拉远到 18.6、注视点降到 3.6：脚底投影回到 -0.79、横坐标 0.34，
+             全身入框，右臂尖 0.41 也离署名文字远远的；与粉礼物盒
+             (2.65, -0.5) 的投影横纵都错开，不再压头 */
+          g.position.set(5.9, groundH(5.9, 4.4) - 0.02, 4.4);   /* 底座在模型 y=0；原来写死 0，底座陷进雪里约 3 厘米 */
+          g.rotation.y = 0.6;            /* 脸正对打开页面时的镜头 */
+          g.scale.setScalar(0.65);
+          scene.add(g);
+          playClips(MODELS.snowman, g, function (name) { return name.indexOf('Wave') === 0; });
+        };
+        buildSnowman();
+
+        /* ================= 雪丘 ================= */
+        (function snowMounds() {
+          /* 雪丘摆位用固定种子：原来用 Math.random() 每轮重抽，某次打开正好
+             有雪丘落在孩子脚边、挡住孩子的腿，看着像人不着地（2026-12-13
+             实测）。种子固定后每次打开同一套布局；孩子脚边 2.5 米内不放 */
+          var _mseed = 20261214;
+          function mrand() { _mseed |= 0; _mseed = _mseed + 0x6D2B79F5 | 0; var t = Math.imul(_mseed ^ _mseed >>> 15, 1 | _mseed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+          function mRand(a, b) { return a + mrand() * (b - a); }
+          for (var i = 0; i < 12; i++) {
+            var a = (i / 12) * Math.PI * 2 + mRand(-0.25, 0.25);
+            var r = mRand(6.5, 13.5);
+            var mx = Math.cos(a) * r, mz = Math.sin(a) * r;
+            /* 雪人站在 (5.9, 4.4)：雪丘离它 2.2 以内就不放，免得堆到雪人脚边贴在一起 */
+            if (Math.hypot(mx - 5.9, mz - 4.4) < 2.2) continue;
+            /* 孩子/车组新站位（LAYOUT）：雪丘不挡孩子腿、不埋车 */
+            if (Math.hypot(mx - LAYOUT.kids[0].x, mz - LAYOUT.kids[0].z) < 2.5) continue;
+            if (Math.hypot(mx - LAYOUT.kids[1].x, mz - LAYOUT.kids[1].z) < 2.5) continue;
+            if (Math.hypot(mx - LAYOUT.deer[0], mz - LAYOUT.deer[1]) < 2.8) continue;
+            if (Math.hypot(mx - LAYOUT.sleigh[0], mz - LAYOUT.sleigh[1]) < 2.8) continue;
+            /* 印迹沿途 2.8 以内不放，雪丘不压印迹、不和拖尾干涉 */
+            if (distToTrack(mx, mz) < 2.8) continue;
+            var moundR = mRand(0.9, 2.1), moundSY = mRand(0.22, 0.38);
+            var m = new THREE.Mesh(new THREE.SphereGeometry(moundR, 18, 12), MAT.snow);
+            m.scale.y = moundSY;
+            /* 雪丘中心按地形落位并埋进雪面，斜坡上边缘不悬空 */
+            m.position.set(mx, groundH(mx, mz) - moundR * moundSY * 0.38, mz);
+            m.receiveShadow = true;
+            scene.add(m);
+          }
+          /* 树脚边的小雪堆 */
+          [[-1.8, 0.6], [1.9, -0.4], [0.4, -2.0], [-0.9, -1.7]].forEach(function (p) {
+            var m = new THREE.Mesh(new THREE.SphereGeometry(mRand(0.5, 0.8), 14, 10), MAT.snow);
+            m.scale.y = 0.35;
+            m.position.set(p[0], groundH(p[0], p[1]) - 0.08, p[1]);   /* 树脚小雪堆埋进雪面 */
+            m.receiveShadow = true;
+            scene.add(m);
+          });
+        })();
+        } catch (e) { if (window.console) console.warn('场景布置有一步没完成，已跳过、继续出画面：', e); }
+
+        /* ================= 飘雪：单 draw call 自定义 shader =================
+           圆柔边精灵 + 每片独立大小/透明度/落速/摇摆相位，运动全在顶点
+           shader 里按时间算（与帧率无关）：下落各异、左右正弦摇摆、整体
+           微风斜飘，落到地面附近淡出、顶部重生。近处大而柔、远处小而淡，
+           有景深层次，不再是均匀小方点噪点。 */
+        setStep('正在让雪落下…');
+        await yieldFrame();
+
+        var snowMat = null;
+        try { (function makeSnow() {
+          var cv = document.createElement('canvas');
+          cv.width = cv.height = 128;
+          var ctx = cv.getContext('2d');
+          var grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+          grad.addColorStop(0, 'rgba(255,255,255,1)');
+          grad.addColorStop(0.25, 'rgba(255,255,255,.92)');
+          grad.addColorStop(0.55, 'rgba(255,255,255,.42)');
+          grad.addColorStop(0.82, 'rgba(255,255,255,.10)');
+          grad.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, 128, 128);
+          var tex = new THREE.CanvasTexture(cv);
+
+          var AREA = 26, HEIGHT = 18;
+          var N = Math.round(1150 * SNOW_SCALE);
+          var pos = new Float32Array(N * 3);
+          var aSize = new Float32Array(N);
+          var aAlpha = new Float32Array(N);
+          var aSpeed = new Float32Array(N);
+          var aPhase = new Float32Array(N);
+          var aSway = new Float32Array(N * 2); /* 摇摆幅度, 频率 */
+          for (var i = 0; i < N; i++) {
+            pos[i * 3] = rand(-AREA, AREA);
+            pos[i * 3 + 1] = rand(0, HEIGHT);
+            pos[i * 3 + 2] = rand(-AREA, AREA);
+            /* 大小偏向小片，少数大片做近景柔焦 */
+            var r = Math.random();
+            var size = r < 0.62 ? rand(0.09, 0.19) : (r < 0.90 ? rand(0.19, 0.38) : rand(0.38, 0.68));
+            aSize[i] = size;
+            /* 大片更透（柔焦），小片更实 */
+            aAlpha[i] = Math.max(0.28, Math.min(0.92, 1.05 - size * 1.1)) * rand(0.75, 1);
+            /* 大片略快、小片飘得慢，整体约 0.5–1.8 米/秒 */
+            aSpeed[i] = rand(0.5, 1.15) + size * rand(0.5, 1.0);
+            aPhase[i] = Math.random() * Math.PI * 2;
+            aSway[i * 2] = rand(0.25, 0.95);
+            aSway[i * 2 + 1] = rand(0.5, 1.35);
+          }
+          var geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+          geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
+          geo.setAttribute('aAlpha', new THREE.BufferAttribute(aAlpha, 1));
+          geo.setAttribute('aSpeed', new THREE.BufferAttribute(aSpeed, 1));
+          geo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
+          geo.setAttribute('aSway', new THREE.BufferAttribute(aSway, 2));
+          snowMat = new THREE.ShaderMaterial({
+            uniforms: {
+              uTime: { value: 0 },
+              uScale: { value: 600 },
+              uMap: { value: tex },
+              uArea: { value: AREA },
+              uHeight: { value: HEIGHT }
+            },
+            transparent: true,
+            depthWrite: false,
+            vertexShader: [
+              'attribute float aSize;',
+              'attribute float aAlpha;',
+              'attribute float aSpeed;',
+              'attribute float aPhase;',
+              'attribute vec2 aSway;',
+              'uniform float uTime;',
+              'uniform float uScale;',
+              'uniform float uArea;',
+              'uniform float uHeight;',
+              'varying float vAlpha;',
+              'void main() {',
+              '  vec3 p = position;',
+              '  p.y = mod(position.y - uTime * aSpeed, uHeight);',
+              '  float wind = uTime * (0.30 + aSpeed * 0.12);',
+              '  p.x = mod(position.x + wind + sin(uTime * aSway.y + aPhase) * aSway.x + uArea, uArea * 2.0) - uArea;',
+              '  p.z = position.z + cos(uTime * aSway.y * 0.83 + aPhase * 1.7) * aSway.x * 0.6;',
+              '  vec4 mv = modelViewMatrix * vec4(p, 1.0);',
+              '  gl_PointSize = clamp(aSize * uScale / max(1.0, -mv.z), 1.0, 72.0);',
+              '  float groundFade = smoothstep(0.0, 1.4, p.y);',
+              '  float topFade = 1.0 - smoothstep(uHeight - 2.5, uHeight, p.y) * 0.6;',
+              '  float twinkle = 0.88 + 0.12 * sin(uTime * (1.1 + aSway.y) + aPhase * 3.1);',
+              '  vAlpha = aAlpha * groundFade * topFade * twinkle;',
+              '  gl_Position = projectionMatrix * mv;',
+              '}'
+            ].join('\n'),
+            fragmentShader: [
+              'uniform sampler2D uMap;',
+              'varying float vAlpha;',
+              'void main() {',
+              '  vec4 c = texture2D(uMap, gl_PointCoord);',
+              '  float a = c.a * vAlpha;',
+              '  if (a < 0.012) discard;',
+              '  gl_FragColor = vec4(vec3(1.0), a);',
+              '}'
+            ].join('\n')
+          });
+          var pts = new THREE.Points(geo, snowMat);
+          pts.frustumCulled = false; /* 顶点在 shader 里移动，包围盒不准，别被误剔除 */
+          scene.add(pts);
+        })(); } catch (e) { if (window.console) console.warn('飘雪没能生成，已跳过：', e); }
+        var snowOn = true;
+
+        /* 背景音乐已由页面顶部紧跟 <audio> 的早期脚本接管（打开就尝试播放、
+           微信走 WeixinJSBridgeReady、第一次点按必出声），这里不再重复处理，
+           更不能再把音频设回静音待命 */
+
+        /* ================= 辉光：UnrealBloomPass =================
+           threshold 0.85 / strength 0.5 / radius 0.4：只有高亮的灯珠、
+           顶星（自发光 >1 的部分）越过阈值发光，其余画面不糊 */
+        /* 软件渲染（无 GPU 的预览/审核环境）下 Bloom 的多遍模糊会把主线程拖死：
+           检测到 SwiftShader/llvmpipe 时跳过合成器直渲染，灯珠靠自带光晕贴图发光；
+           真实设备有 GPU 时 Bloom 正常开启 */
+        var isSoftwareGL = false;
+        try {
+          var glCtx = renderer.getContext();
+          var dbgExt = glCtx.getExtension('WEBGL_debug_renderer_info');
+          var glName = dbgExt ? String(glCtx.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL)) : '';
+          isSoftwareGL = /swiftshader|llvmpipe|software/i.test(glName);
+        } catch (e) { isSoftwareGL = false; }
+        if (isSoftwareGL) {
+          /* 软件渲染兜底：关阴影贴图、降像素比，保证无 GPU 环境也能流畅打开 */
+          renderer.setPixelRatio(0.5);
+          renderer.shadowMap.enabled = false;
+        }
+        setStep('马上就好…');
+        await yieldFrame();
+        try {
+          if (!isMobile && !isSoftwareGL && THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass && THREE.OutputPass) {
+            composer = new THREE.EffectComposer(renderer);
+            composer.setPixelRatio(0.72);   /* 合成器降分辨率渲染，辉光不变、负担更小 */
+            composer.setSize(container.clientWidth, container.clientHeight);
+            composer.addPass(new THREE.RenderPass(scene, camera));
+            var bloom = new THREE.UnrealBloomPass(
+              new THREE.Vector2(container.clientWidth, container.clientHeight), 0.5, 0.4, 0.85);
+            composer.addPass(bloom);
+            composer.addPass(new THREE.OutputPass());
+          }
+        } catch (e) { composer = null; }
+
+        /* ================= 动画循环 ================= */
+        var startT = performance.now();
+        var lastAnimT = performance.now();
+        var shadowDone = false, slowFrames = 0, degraded = false, lastFrameT = performance.now();
+        var firstFrameDone = false;
+        /* 加载层撤除条件：第一帧已画出 且 主树已摆进场景，两样都齐才撤。
+           以前只看第一帧：慢网手机上主树（1MB）没下完、第一阶段超时返回空，
+           场景照样出画、加载层照样撤，用户看到的就是空雪地 + 礼物盒，
+           树要等第二阶段在背后慢慢补——首帧必须等树到位，不拿空场当成品。
+           树一直不到位时加载层继续转，看门狗 60 秒会亮出重试按钮 */
+        var loaderGone = false;
+        function maybeDismissLoader() {
+          if (loaderGone) return;
+          if (!firstFrameDone) return;
+          if (!mainTreeBuilt) { setStep('圣诞树还在路上，马上就到…'); return; }
+          loaderGone = true;
+          window.__sceneReady = true;   /* 给加载看门狗的信号：带树的画面已出来 */
+          if (loaderEl) {
+            loaderEl.classList.add('done');
+            setTimeout(function () { if (loaderEl.parentNode) loaderEl.parentNode.removeChild(loaderEl); }, 800);
+          }
+        }
+        function animate() {
+          requestAnimationFrame(animate);
+          try {
+            var nowMs = performance.now();
+            var t = (nowMs - startT) / 1000;
+            /* 自适应降级：连续慢帧先降分辨率，再慢就关辉光合成，保证流畅和响应 */
+            if (!degraded) {
+              if (nowMs - lastFrameT > 90) { slowFrames++; } else { slowFrames = 0; }
+              if (slowFrames > 8) {
+                renderer.setPixelRatio(isMobile ? 0.6 : 0.85);
+                if (composer) composer.setPixelRatio(0.55);
+              }
+              if (slowFrames > 25) {
+                degraded = true;
+                composer = null;
+                renderer.setPixelRatio(isMobile ? 0.55 : 0.8);
+              }
+            }
+            lastFrameT = nowMs;
+            if (!shadowDone) { renderer.shadowMap.needsUpdate = true; shadowDone = true; }
+
+            /* 模型动画：主树 Twinkle 灯光闪烁 + 雪人 Wave 招手，按真实帧间隔推进 */
+            var dt = Math.min(0.05, Math.max(0.001, (nowMs - lastAnimT) / 1000));
+            lastAnimT = nowMs;
+            mixers.forEach(function (mx) { mx.update(dt); });
+            warmGlow.intensity = 15 + Math.sin(t * 1.7) * 2.5;
+            /* 招手手臂（圣诞老人 + 孩子）轻轻摆动 */
+            (scene.userData.waveArms || []).forEach(function (a, i) {
+              a.rotation.z = (a.userData.baseZ || 0) + Math.sin(t * 2.3 + i * 1.7) * 0.30;
+            });
+            /* 顶星呼吸 + 灯串四色轮流闪 */
+            if (scene.userData.starMat) scene.userData.starMat.emissiveIntensity = 0.4 + Math.sin(t * 2.1) * 0.15;
+            (scene.userData.twinkleMats || []).forEach(function (m, i) {
+              m.emissiveIntensity = 2.0 + Math.sin(t * 3.1 + i * 1.9) * 0.55;
+            });
+            /* 网友装扮代码注册的动画回调：单个跑坏了只摘掉它自己 */
+            var uaf = scene.userData.userAnimFns || [];
+            for (var ui = uaf.length - 1; ui >= 0; ui--) {
+              try { uaf[ui](t, dt); } catch (e) { uaf.splice(ui, 1); }
+            }
+            if (scene.userData.stars) {
+              scene.userData.stars.material.opacity = 0.82 + Math.sin(t * 0.8) * 0.14;
+            }
+
+            if (snowOn && snowMat) {
+              snowMat.uniforms.uTime.value = t;
+              snowMat.uniforms.uScale.value =
+                renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+            }
+            if (window.__xmasAnim) { try { window.__xmasAnim(t, dt); } catch (e) {} } /* R-070 共创动画 */
+            controls.update();
+            if (composer) composer.render(); else renderer.render(scene, camera);
+            if (!firstFrameDone) {
+              /* 第一帧真的画出来了；但加载层要等主树也到位才撤，
+                 树没到就继续转加载层（maybeDismissLoader 里判断） */
+              firstFrameDone = true;
+              maybeDismissLoader();
+            }
+          } catch (err) {
+            showErr(err.message || String(err));
+          }
+        }
+        animate();
+
+        /* 第二阶段（不挡首帧）：房子、雪橇、驯鹿在后台补下、补摆；
+           首阶段没下到的雪人也在这里再试一次，下到了就补进场景。
+           主树是程序手搭的、首屏前已经摆好，这里不用再等它。
+           补摆完让阴影重渲一帧，新模型的影子才印得出来 */
+        (async function phase2() {
+          try {
+            var lateKeys = ['cottage', 'toyShop', 'bakery', 'sleigh', 'reindeer', 'kidGirl', 'kidBoy'].filter(function (k) { return !MODELS[k]; });
+            if (!MODELS.snowman) lateKeys.push('snowman');
+            await Promise.all(lateKeys.map(function (k) {
+              return loadGLB(modelFiles[k], 30000).then(function (g) { if (g) MODELS[k] = g; });
+            }));
+            try { buildVillage(); } catch (e) {}
+            try { buildSnowman(); } catch (e) {}
+            try { buildKids(); } catch (e) {}
+            shadowDone = false;
+          } catch (e) { if (window.console) console.warn('第二阶段补加载没完成：', e); }
+        })();
+
+        } /* init 结束（原贴代码 decorate 已按 R-013 移除） */
+        init().catch(function (err) {
+          var msg = err && err.message ? err.message : String(err);
+          if (window.console) console.error('加载失败：', err);
+          var eb = document.getElementById('err');
+          if (eb) { eb.style.display = 'block'; eb.textContent = '出错了：' + msg; }
+          /* 错误详情同时写进加载层文字（以前只写在被加载层盖住的 #err 里，
+             用户只看到「加载出了点问题…」却看不到到底什么错），
+             并亮出重试按钮，不让页面死在转圈上 */
+          setStep('加载出了点问题：' + msg);
+          var rb = document.getElementById('loader-retry');
+          if (rb) rb.hidden = false;
+        });
+      })();
+    </script>
+    <button id="music-btn" type="button" aria-label="音乐开关">♪</button>
+    <link rel="stylesheet" href="cocreate.css" />
+    <script src="cocreate.js"></script>
+  </body>
+</html>

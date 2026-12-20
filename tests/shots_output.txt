@@ -1,0 +1,22 @@
+local server http://127.0.0.1:45307
+default shot, sceneReady ms: 8878
+panel place shot
+ghost shot
+build shot
+color shot
+snowman screen pt: {"x":207.37030982109513,"y":413.9556143699116}
+pop shot
+pop text: null
+pageerrors: []
+DONE
+pt {"x":207.37030982109513,"y":413.9556143699116}
+pop: 小雪人
+作者 圣诞树 · 挂件 圣诞树
+💌 试点演示：点我看祝福和点赞
+0
+0
+举报…
+乱放
+违规内容
+刷屏
+改一版

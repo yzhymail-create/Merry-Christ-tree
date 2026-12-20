@@ -1,0 +1,43 @@
+PASS R-123 搭建提交直接公开
+PASS R-111 幂等重复提交不重复
+PASS R-123 共享库可见+预设
+PASS R-062 预设主题5套
+PASS R-123 他人摆放+配色
+PASS R-120a 往已有挂件上放被拦
+PASS R-120b 往树叶里/树冠外塞被拦
+PASS R-120c 往雪橇上放被拦
+PASS R-041 往孩子位置放被拦
+PASS R-121 非法坐标后台退回
+PASS R-121 超12零件退回
+PASS R-071 自定义事件退回
+PASS R-090 第4件挂件被拒
+PASS R-090 第4条祝福被拒
+PASS R-124 违规名称被拦
+PASS R-124 违规祝福被拦
+PASS R-092 相同配方判重
+PASS R-054 改版保留署名链
+PASS R-054 只能用权限不可改版
+PASS R-082 点赞
+PASS R-082 同IP集群只计一票
+FAIL R-083 差评4>赞1直接删除 {"ok":false,"error":"服务器出错了，稍后再试（undefined is not an object (evaluating 'st.votes[item.id][ipHash]')）"}
+PASS R-083 删除后不在场景且名额释放
+PASS R-084 举报受理不直接删
+PASS R-086 无管理员身份进不去
+PASS R-086 错激活链接拒绝
+PASS R-086 一次性链接激活
+PASS R-086 激活链接用一次失效
+PASS R-086 管理员看举报清单
+PASS R-085 管理员删设计
+PASS R-086 封令牌生效
+PASS R-085 他人无删除权
+PASS R-103 管理员重置
+PASS R-103 重置后只剩预设
+PASS R-092/R-124 刷提交限流
+
+== 34 pass, 1 fail ==
+FAILURES: R-083 差评4>赞1直接删除
+PASS R-103 管理员重置
+PASS R-103 重置后只剩预设
+PASS R-092/R-124 刷提交限流
+
+== 35 pass, 0 fail ==

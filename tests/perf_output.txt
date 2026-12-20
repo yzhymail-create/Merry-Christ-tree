@@ -1,0 +1,5 @@
+PERF {"n":50,"fps":2.4,"meshes":499} wallMs 11390
+PERF {"n":100,"fps":2,"meshes":699} wallMs 14142
+PERF {"n":200,"fps":2.6,"meshes":1099} wallMs 18626
+PERF {"n":400,"fps":3.8,"meshes":1899} wallMs 22917
+PERF DONE
