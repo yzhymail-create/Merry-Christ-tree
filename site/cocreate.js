@@ -578,6 +578,7 @@ function buildRecipe(){ return {v:1,parts:build.parts,fx:build.fx}; }
 function pushUndo(){ build.undo.push(JSON.stringify(build.parts));
   if(build.undo.length>40) build.undo.shift(); build.redo=[]; }
 function addPart(t){
+  if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   if(build.parts.length>=12){ msg("零件最多 12 个，先删一个",true); return; } // R-052
   pushUndo();
   var p={t:t,x:0.25,y:0.25,z:0.1,s:0.9,c:PALETTE[build.parts.length%PALETTE.length],role:"main"};
@@ -586,6 +587,7 @@ function addPart(t){
   saveDraft(); renderBuildCtl(); showPreview(buildRecipe());
 }
 function renderBuildCtl(){
+  if(!build) return;
   var ctl=$("cc-build-ctl"); if(!ctl) return;
   var p=build.parts[build.sel];
   if(!p){ ctl.innerHTML='<p class="cc-small">白板一张，点上面零件开始拼。</p>'; return; }
@@ -657,7 +659,7 @@ function submitBuild(){
   .then(function(d){
     if(nick){myNick=nick;localStorage.setItem("cc_nick",nick);}
     var newId=d.design.id;
-    localStorage.removeItem("cc_draft"); build=null;
+    localStorage.removeItem("cc_draft"); build={parts:[],fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null,sel:0,undo:[],redo:[]};
     return refreshAll("","new",0).then(function(){
       msg("拼好了！选放树上还是放地上，点位置再确认。");
       startPlace(newId,null); });
