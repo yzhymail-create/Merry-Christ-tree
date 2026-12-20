@@ -145,7 +145,7 @@ function placementGeom(st,design,zone,theta,y,x,z,scale,excludeId){
   for(const p of st.placements){
     if(p.id===excludeId) continue;
     const d=Math.hypot(pos[0]-p.pos[0],pos[1]-p.pos[1],pos[2]-p.pos[2]);
-    if(d<(radius+p.radius)*0.45) return {error:"和已有挂件重叠了，换个位置"};
+    /* 直接允许挂：重叠不拒绝，用户 2026-12-20 定 */
   }
   return {pos,radius};
 }

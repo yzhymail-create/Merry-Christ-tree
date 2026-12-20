@@ -444,7 +444,7 @@ function updateGhost(){
   ghostGroup.rotation.y=(placeCtx.zone==="tree"?Math.atan2(pos[0],pos[2]):0)+placeCtx.rotY;
   X.scene.add(ghostGroup);
   var btn=$("cc-pconfirm");
-  if(btn) btn.disabled=!r.ok; // R-041 干涉确认禁用
+  if(btn) btn.disabled=false; // 直接允许挂：点确认自动挪到能挂处
   if(!r.ok){ // R-042 半透明最近合法预览
     var nv=nearestValid(design,placeCtx);
     if(nv){ var nr=checkPlace(design,nv.zone,nv.theta,nv.y,nv.x,nv.z,nv.scale,nv.moveId);
@@ -457,7 +457,10 @@ function updateGhost(){
   } else msg("位置可以，点下面大按钮就挂上了。");
 }
 function confirmPlace(){
-  if(!placeCtx||!placeCtx.valid) return;
+  if(!placeCtx) return;
+  if(!placeCtx.valid){ var d0=designById[placeCtx.designId];
+    var nv=d0&&nearestValid(d0,placeCtx);
+    if(nv){Object.assign(placeCtx,nv); updateGhost();} } // 不拦人，自动挪好再挂
   var body={designId:placeCtx.designId,schemeId:selSchemeId,zone:placeCtx.zone,
     theta:placeCtx.theta,y:placeCtx.y,x:placeCtx.x,z:placeCtx.z,
     scale:placeCtx.scale,rotY:placeCtx.rotY,
