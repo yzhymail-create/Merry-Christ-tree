@@ -530,7 +530,9 @@ function renderBuildTab(){
   if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   var b=$("cc-body");
   b.innerHTML=
-   '<p class="cc-small">上面就是真样子，和挂到树上的一样。手指拖动上面，零件跟着走。</p>'+
+   '<div class="cc-bwin"><div class="cc-bwin-title">在这里拼，拼好再整体挂到树上</div>'+
+   '<canvas id="cc-bcanvas"></canvas>'+
+   '<p class="cc-small">手指在上面拖，选中的零件跟着走。</p></div>'+
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
@@ -548,6 +550,22 @@ function renderBuildTab(){
     saveDraft(); renderBuildTab(); });
   $("cc-bsubmit").addEventListener("click",submitBuild);
   renderBuildCtl(); showPreview(buildRecipe());
+}
+var bRenderer=null,bScene=null,bCam=null,bGroup=null;
+function drawBuildWindow(){
+  var cv=$("cc-bcanvas"); if(!cv||!build) return;
+  if(!bRenderer||bRenderer.domElement!==cv){
+    bRenderer=new THREE.WebGLRenderer({canvas:cv,alpha:true,antialias:true});
+    bScene=new THREE.Scene();
+    bCam=new THREE.PerspectiveCamera(40,2,0.1,50); bCam.position.set(0,0.4,5.2); bCam.lookAt(0,0,0);
+    bScene.add(new THREE.AmbientLight(0xffffff,1.1));
+    var dl=new THREE.DirectionalLight(0xffffff,1.6); dl.position.set(2,3,4); bScene.add(dl);
+  }
+  var w=cv.clientWidth||320,h=cv.clientHeight||220;
+  bRenderer.setSize(w,h,false); bCam.aspect=w/h; bCam.updateProjectionMatrix();
+  if(bGroup) bScene.remove(bGroup);
+  bGroup=buildRecipeGroup(buildRecipe(),null); bScene.add(bGroup);
+  bRenderer.render(bScene,bCam);
 }
 function buildRecipe(){ return {v:1,parts:build.parts,fx:build.fx}; }
 function pushUndo(){ build.undo.push(JSON.stringify(build.parts));
@@ -611,6 +629,7 @@ function renderBuildCtl(){
     build.parts[build.sel].text=this.value; saveDraft(); showPreview(buildRecipe()); });
 }
 function showPreview(recipe,scheme){
+  if(mode==="build"){ drawBuildWindow(); return; }
   if(!ensureGroups()) return;
   while(previewGroup.children.length) previewGroup.remove(previewGroup.children[0]);
   var g=buildRecipeGroup(recipe,scheme||null);
@@ -834,12 +853,12 @@ function initPointer(){
   }
   var activePtrs={};
   var dragPart=null;
-  dom.addEventListener("pointerdown",function(e){
+  document.addEventListener("pointerdown",function(e){
     if(mode!=="build"||!build||placeCtx) return;
-    if(e.clientY>window.innerHeight*0.52) return;
+    if(e.target.id!=="cc-bcanvas") return;
     dragPart={x:e.clientX,y:e.clientY,px:build.parts[build.sel].x,py:build.parts[build.sel].y};
   });
-  dom.addEventListener("pointermove",function(e){
+  document.addEventListener("pointermove",function(e){
     if(!dragPart||!build) return;
     var part=build.parts[build.sel]; if(!part) return;
     part.x=Math.max(-1.1,Math.min(1.1,dragPart.px+(e.clientX-dragPart.x)/140));
@@ -847,7 +866,7 @@ function initPointer(){
     showPreview(buildRecipe());
   });
   ["pointerup","pointercancel"].forEach(function(t){
-    dom.addEventListener(t,function(){ if(dragPart){dragPart=null; saveDraft(); renderBuildCtl();} }); });
+    document.addEventListener(t,function(){ if(dragPart){dragPart=null; saveDraft(); renderBuildCtl();} }); });
   dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY];
     activePtrs[e.pointerId]=1;
     if(placeCtx&&Object.keys(activePtrs).length===1) moveGhostTo(e); });
