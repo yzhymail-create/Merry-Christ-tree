@@ -404,7 +404,8 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
   bar.innerHTML=
    '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点任意位置，它就移到那里</div>'+
    '<div class="cc-pstatus" id="cc-pstatus"></div>'+
-   (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选）">')+
+   (moveId?'':'<label class="cc-blabel">写你的祝福语（可不写，挂上去点它能看到）</label>'+
+   '<input type="text" id="cc-pbless" maxlength="30" placeholder="比如：圣诞快乐，天天开心">')+
    '<div class="cc-prow"><button class="cc-btn big cc-zone on" id="cc-ztree">放树上</button>'+
    '<button class="cc-btn big cc-zone" id="cc-zground">放地上</button></div>'+
    '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm" style="flex:2">确定保存</button>'+
@@ -543,7 +544,7 @@ function renderBuildTab(){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
    '<div class="cc-row"><label>名字</label><input type="text" id="cc-bname" maxlength="16" placeholder="可不填，随便玩" value="'+esc(build.name)+'"></div>'+
-   '<div class="cc-row"><label>祝福</label><input type="text" id="cc-bbless" maxlength="30" placeholder="可选，30字内" value="'+esc(build.blessing)+'"></div>'+
+   '<div class="cc-row"><label>祝福语</label><input type="text" id="cc-bbless" maxlength="30" placeholder="自己写，30字内，可不写" value="'+esc(build.blessing)+'"></div>'+
    '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">拼好了，去放置</button>'+
    '<button class="cc-btn" id="cc-bnew">重新拼</button></div>';
   b.querySelectorAll("[data-part]").forEach(function(btn){
