@@ -272,7 +272,7 @@ function buildPanel(){
   panel.innerHTML=
    '<h3>装扮圣诞树</h3>'+
    '<div class="cc-tabs">'+
-     '<button data-mode="place">挂件</button><button data-mode="build">自己做</button>'+
+     '<button data-mode="place">挂件</button><button data-mode="build">拼一个</button>'+
      '<button data-mode="color">配色</button><button data-mode="mine">我的</button>'+
      (adminSession?'<button data-mode="admin">管理</button>':"")+'</div>'+
    '<div id="cc-body"></div><div class="cc-msg" id="cc-msg"></div>'+
@@ -324,7 +324,7 @@ function refreshLib(){
     renderPlacements(); var _q=$("cc-quota"); if(_q)_q.textContent=quotaText();
     var lib=$("cc-lib"); if(!lib) return;
     lib.innerHTML=d.designs.length?designCardsHTML(d.designs,selDesignId)
-      :'<p class="cc-small">还没有挂件，去「自己做」做一件。</p>';
+      :'<p class="cc-small">还没有挂件，去「拼一个」做一件。</p>';
     paintThumbs(d.designs);
     lib.querySelectorAll(".cc-card").forEach(function(card){
       card.addEventListener("click",function(){ startPlace(card.dataset.id,null); }); });

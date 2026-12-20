@@ -93,3 +93,7 @@
 .cc-zonelink{display:block;margin:8px auto 0;background:none;border:none;color:#9fb2d8;
   font-size:13px;text-decoration:underline;cursor:pointer;padding:6px}
 #cc-panel h3{font-size:17px}
+
+/* R-026 对照 NN/g 十原则+Apple HIG：触控目标≥44px */
+#music-btn{width:48px;height:48px}
+#decor-btn{width:48px!important;height:48px!important;right:72px!important}
