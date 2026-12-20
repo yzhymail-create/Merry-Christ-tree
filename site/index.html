@@ -400,9 +400,12 @@
         document.addEventListener('WeixinJSBridgeReady', bridgePlay, false);
         document.addEventListener('YixinJSBridgeReady', bridgePlay, false);
         bgm.addEventListener('canplay', tryPlay, false);
+        var wasPlaying=false;
         document.addEventListener('visibilitychange', function () {
-          if (!document.hidden) tryPlay();
+          if (document.hidden) { wasPlaying=!bgm.paused; try{bgm.pause();}catch(e){} }
+          else if (wasPlaying) { started=false; tryPlay(); }
         }, false);
+        window.addEventListener('pagehide', function(){ try{bgm.pause();}catch(e){} }, false);
         /* 音乐文件约 3.9MB，3D 模型一共约 5.4MB（9 个 GLB）：打开页面先不让音乐抢带宽，
            延迟 3.5 秒再 load + 试播，让模型先下——慢网手机上两者同时下
            会互相拖过模型加载超时，整页卡在加载层（实测 Slow 3G 下

@@ -104,3 +104,5 @@
   color:#ffe9a8;font-size:15px;font-weight:700;cursor:pointer}
 .cc-parts button{min-height:44px;padding:10px 14px;font-size:14px}
 .cc-swatches button{width:40px;height:40px}
+
+.cc-btn:disabled{opacity:.35;filter:grayscale(.7)}

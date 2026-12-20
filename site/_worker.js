@@ -123,12 +123,12 @@ function validateTextFields({name,nick,blessing},needName){
 // R-041/R-043 摆放位置后台复查：返回 {pos:[x,y,z],radius} 或 {error}
 function placementGeom(st,design,zone,theta,y,x,z,scale,excludeId){
   const baseR=recipeRadius(design.recipe);
-  const swing=(design.recipe.fx?.loop==="swing")?1.3:1; // R-041 摆动预留余量
+  const swing=1; // 手点容差与前端一致
   const radius=baseR*scale*swing;
   let pos;
   if(zone==="tree"){
     if(!isNum(theta)||!isNum(y)) return {error:"位置数据不对"};
-    if(y<TREE_Y[0]||y>TREE_Y[1]) return {error:"树上只能挂在树冠高度范围内，往中间挪一挪"};
+    y=Math.min(TREE_Y[1],Math.max(TREE_Y[0],y));
     const R=shellR(y);
     pos=[Math.cos(theta)*R,y,Math.sin(theta)*R]; // 壳面吸附朝外，叶外可见 R-023/R-041
   }else if(zone==="ground"){
@@ -145,7 +145,7 @@ function placementGeom(st,design,zone,theta,y,x,z,scale,excludeId){
   for(const p of st.placements){
     if(p.id===excludeId) continue;
     const d=Math.hypot(pos[0]-p.pos[0],pos[1]-p.pos[1],pos[2]-p.pos[2]);
-    if(d<radius+p.radius+0.06) return {error:"和已有挂件重叠了，换个位置"};
+    if(d<(radius+p.radius)*0.45) return {error:"和已有挂件重叠了，换个位置"};
   }
   return {pos,radius};
 }

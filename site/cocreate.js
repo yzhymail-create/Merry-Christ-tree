@@ -331,10 +331,10 @@ function refreshLib(){
 /* R-041 前端干涉判定（体验层；后台复查 R-043） */
 function checkPlace(design,zone,theta,y,x,z,scale,excludeId){
   var baseR=recipeRadius(design.recipe);
-  var radius=baseR*scale*((design.recipe.fx&&design.recipe.fx.loop==="swing")?1.3:1);
+  var radius=baseR*scale; // 手点容差: 不预留摆动余量
   var pos;
   if(zone==="tree"){
-    if(y<TREE_Y[0]||y>TREE_Y[1]) return {ok:false,reason:"树上只能挂在树冠高度范围内"};
+    y=clamp(y,TREE_Y[0],TREE_Y[1]); // 点高点低自动收到树冠内
     var R=shellR(y); pos=[Math.cos(theta)*R,y,Math.sin(theta)*R];
   }else{
     var r=Math.hypot(x,z);
@@ -349,13 +349,13 @@ function checkPlace(design,zone,theta,y,x,z,scale,excludeId){
   var others=state?state.placements:[];
   for(var j=0;j<others.length;j++){var p=others[j]; if(p.id===excludeId) continue;
     var od=designById[p.designId]; var orad=od?recipeRadius(od.recipe)*p.scale:0.3;
-    if(Math.hypot(pos[0]-p.pos[0],pos[1]-p.pos[1],pos[2]-p.pos[2])<radius+orad+0.06)
+    if(Math.hypot(pos[0]-p.pos[0],pos[1]-p.pos[1],pos[2]-p.pos[2])<(radius+orad)*0.45)
       return {ok:false,reason:"和已有挂件重叠了",pos:pos}; }
   return {ok:true,pos:pos,radius:radius};
 }
 /* R-042 最近合法位置搜索 */
 function nearestValid(design,ctx){
-  for(var ring=1;ring<=10;ring++){
+  for(var ring=1;ring<=16;ring++){
     for(var k=0;k<12;k++){
       var a=k/12*Math.PI*2, d=ring*0.16;
       var c=Object.assign({},ctx);
@@ -364,6 +364,17 @@ function nearestValid(design,ctx){
       var r=checkPlace(design,c.zone,c.theta,c.y,c.x,c.z,c.scale,c.moveId);
       if(r.ok) return c;
     }
+  }
+  if(ctx.zone==="tree"){ // 附近全满时扫整棵树，找离点选最近的能挂处
+    var best=null,bestD=1e9;
+    for(var ti=0;ti<36;ti++)for(var yi=0;yi<14;yi++){
+      var c2=Object.assign({},ctx);
+      c2.theta=ti/36*Math.PI*2; c2.y=TREE_Y[0]+(TREE_Y[1]-TREE_Y[0])*yi/13;
+      if(!checkPlace(design,c2.zone,c2.theta,c2.y,c2.x,c2.z,c2.scale,c2.moveId).ok) continue;
+      var dd=Math.abs(Math.atan2(Math.sin(c2.theta-ctx.theta),Math.cos(c2.theta-ctx.theta)))*2.2+Math.abs(c2.y-ctx.y);
+      if(dd<bestD){bestD=dd;best=c2;}
+    }
+    if(best) return best;
   }
   return null;
 }
@@ -495,7 +506,7 @@ function renderBuildTab(){
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
-   '<div class="cc-row"><label>装饰名</label><input type="text" id="cc-bname" maxlength="16" placeholder="必填" value="'+esc(build.name)+'"></div>'+
+   '<div class="cc-row"><label>名字</label><input type="text" id="cc-bname" maxlength="16" placeholder="可不填，随便玩" value="'+esc(build.name)+'"></div>'+
    '<div class="cc-row"><label>祝福</label><input type="text" id="cc-bbless" maxlength="30" placeholder="可选，30字内" value="'+esc(build.blessing)+'"></div>'+
    '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">做好了，分享出去</button>'+
    '<button class="cc-btn" id="cc-bnew">重新拼</button></div>';
@@ -583,7 +594,7 @@ function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
   build.name=$("cc-bname").value.trim(); build.blessing=$("cc-bbless").value.trim();
   var nick=myNick;
-  if(!build.name){ msg("给装饰起个名字吧",true); return; }
+  if(!build.name) build.name="我的挂件"+Math.floor(100+Math.random()*900); // 不强制起名
   api("/api/design",{name:build.name,nick:nick,blessing:build.blessing,perm:build.perm,
     forkOf:build.forkOf,recipe:buildRecipe(),
     idem:"design-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
@@ -612,7 +623,7 @@ function renderColorTab(){
      return '<div class="cc-row"><label>'+r[1]+'</label><input type="color" id="cc-c-'+r[0]+
        '" value="'+colorCtx.scheme.colors[r[0]]+'"></div>';
    }).join("")+
-   '<div class="cc-row"><label>方案名</label><input type="text" id="cc-cname" maxlength="16" placeholder="给这套配色起名"></div>'+
+   '<div class="cc-row"><label>方案名</label><input type="text" id="cc-cname" maxlength="16" placeholder="可不填"></div>'+
    '<div class="cc-row"><button class="cc-btn primary" id="cc-csave">保存这套配色</button>'+
    '<button class="cc-btn" id="cc-cplace">去挂件</button></div>'+
    '<h3 style="font-size:13px">共享配色</h3><ul class="cc-list" id="cc-clist">'+
@@ -634,7 +645,7 @@ function renderColorTab(){
     $("cc-c-"+r).addEventListener("input",function(){ colorCtx.scheme.colors[r]=this.value; previewColor(); }); });
   $("cc-csave").addEventListener("click",function(){
     var name=$("cc-cname").value.trim();
-    if(!name){msg("给配色方案起个名字",true);return;}
+    if(!name) name="我的配色"+Math.floor(100+Math.random()*900);
     api("/api/scheme",{name:name,nick:myNick,colors:colorCtx.scheme.colors,
       material:colorCtx.scheme.material,pattern:colorCtx.scheme.pattern,
       idem:"scheme-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
