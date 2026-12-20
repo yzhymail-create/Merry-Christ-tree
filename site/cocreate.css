@@ -108,3 +108,5 @@
 .cc-btn:disabled{opacity:.35;filter:grayscale(.7)}
 
 .cc-bprev{width:100%;height:150px;border-radius:12px;display:block;margin-bottom:6px}
+
+#cc-panel.cc-buildmode{max-height:52vh}

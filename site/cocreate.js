@@ -212,6 +212,13 @@ window.__xmasAnim=function(t){
       else if(fx.click==="spin1") g.rotation.y=o.baseRotY+e*Math.PI*2; }
   }
   if(ghostGroup&&ghostGroup.visible) ghostGroup.rotation.y+=0.004;
+  if(previewGroup&&previewGroup.visible){ // 预览贴在镜头前上半屏，永远看得见
+    var cam=window.__xmas.camera, dir=new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    previewGroup.position.copy(cam.position).add(dir.multiplyScalar(7));
+    previewGroup.position.y+=1.6;
+    previewGroup.quaternion.copy(cam.quaternion);
+  }
 };
 /* R-070 点击冒星 ≤20 粒、冷却 2 秒（R-071） */
 function burstStars(pos){
@@ -294,7 +301,7 @@ function quotaText(){
   return "我的挂件 "+m.placements+"/3 · 祝福 "+m.messages+"/3 · 装饰 "+m.designs+"/10 · 配色 "+m.schemes+"/5"; // R-090
 }
 function setMode(m){
-  mode=m; stopPlace(); if(m!=="build"&&m!=="color") stopPreview();
+  mode=m; if(panel&&m!=="build") panel.classList.remove("cc-buildmode"); stopPlace(); if(m!=="build"&&m!=="color") stopPreview();
   panel.querySelectorAll(".cc-tabs button").forEach(function(b){
     b.classList.toggle("on",b.dataset.mode===m); });
   var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); msg("");
@@ -512,14 +519,15 @@ function newDraft(){
   return {parts:[{t:"ball",x:0,y:0,z:0,s:1.1,c:"#d42426",role:"main"}],
           fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null};
 }
-function saveDraft(){ try{localStorage.setItem("cc_draft",JSON.stringify(
+function saveDraft(){ if(!build) return; try{localStorage.setItem("cc_draft",JSON.stringify(
   {parts:build.parts,fx:build.fx,name:build.name,blessing:build.blessing,perm:build.perm,forkOf:build.forkOf}));}catch(e){} }
 function renderBuildTab(){
+  if(panel) panel.classList.add("cc-buildmode");
+  if(window.__xmas&&window.__xmas.setDist) window.__xmas.setDist(15);
   if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   var b=$("cc-body");
   b.innerHTML=
-   '<canvas id="cc-bprev" class="cc-bprev"></canvas>'+
-   '<p class="cc-small">上面就是你拼的样子。点零件往上加，滑杆调位置和大小。</p>'+
+   '<p class="cc-small">上面就是真样子，和挂到树上的一样。手指拖动上面，零件跟着走。</p>'+
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
@@ -530,7 +538,7 @@ function renderBuildTab(){
   b.querySelectorAll("[data-part]").forEach(function(btn){
     btn.addEventListener("click",function(){ addPart(btn.dataset.part); }); });
   ["cc-bname","cc-bbless"].forEach(function(id){ $(id).addEventListener("input",function(){
-    build.name=$("cc-bname").value; build.blessing=$("cc-bbless").value; saveDraft(); }); });
+    if(!build) return; build.name=$("cc-bname").value; build.blessing=$("cc-bbless").value; saveDraft(); }); });
   $("cc-bnew").addEventListener("click",function(){
     build={parts:[{t:"ball",x:0,y:0,z:0,s:1.1,c:"#d42426",role:"main"}],
       fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null,sel:0,undo:[],redo:[]};
@@ -604,9 +612,8 @@ function showPreview(recipe,scheme){
   while(previewGroup.children.length) previewGroup.remove(previewGroup.children[0]);
   var g=buildRecipeGroup(recipe,scheme||null);
   previewGroup.add(g);
-  previewGroup.position.set(-3.1,4.9,3.2); previewGroup.scale.setScalar(1.35); // 面板上方可见区
+  previewGroup.position.set(0,5.2,4.2); previewGroup.scale.setScalar(1.6); // 上半屏居中真预览
   previewGroup.visible=true;
-  var cv=$("cc-bprev"); if(cv) thumb(cv,recipe); // 面板内效果图，拼什么样看得见
 }
 function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
@@ -823,6 +830,21 @@ function initPointer(){
     return hits.length?hits[0].object.userData.placementId:null;
   }
   var activePtrs={};
+  var dragPart=null;
+  dom.addEventListener("pointerdown",function(e){
+    if(mode!=="build"||!build||placeCtx) return;
+    if(e.clientY>window.innerHeight*0.52) return;
+    dragPart={x:e.clientX,y:e.clientY,px:build.parts[build.sel].x,py:build.parts[build.sel].y};
+  });
+  dom.addEventListener("pointermove",function(e){
+    if(!dragPart||!build) return;
+    var part=build.parts[build.sel]; if(!part) return;
+    part.x=Math.max(-1.1,Math.min(1.1,dragPart.px+(e.clientX-dragPart.x)/140));
+    part.y=Math.max(-1.1,Math.min(1.1,dragPart.py-(e.clientY-dragPart.y)/140));
+    showPreview(buildRecipe());
+  });
+  ["pointerup","pointercancel"].forEach(function(t){
+    dom.addEventListener(t,function(){ if(dragPart){dragPart=null; saveDraft(); renderBuildCtl();} }); });
   dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY];
     activePtrs[e.pointerId]=1;
     if(placeCtx&&Object.keys(activePtrs).length===1) moveGhostTo(e); });
