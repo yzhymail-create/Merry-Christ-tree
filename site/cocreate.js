@@ -497,9 +497,23 @@ function confirmPlace(){
       if(dd<bd){bd=dd;best=pp;} });
     if(best&&placedObjs[best.id]){ placedObjs[best.id].flashUntil=performance.now()+3200;
       burstStars(new THREE.Vector3(best.pos[0],best.pos[1],best.pos[2])); }
-    msg("挂好了！闪的那里就是。点它能看祝福和点赞。");
+    msg("挂好了！闪的那里就是。");
+    if(best) showHangConfirm(best.id);
   }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message,true); }); // R-111 失败不丢选择，可重试
+}
+function showHangConfirm(pid){ // 挂好后确认：就这样保留 / 撤下重挂
+  var bar=$("cc-placebar"); if(!bar) return;
+  bar.hidden=false;
+  bar.innerHTML='<div class="cc-ptitle">挂好了，闪的那里就是。这样可以吗？</div>'+
+   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-hangok">就这样，确认</button>'+
+   '<button class="cc-btn big" id="cc-hangundo">撤下重挂</button></div>';
+  $("cc-hangok").addEventListener("click",function(){ bar.hidden=true;
+    msg("好，挂件留在树上了。点它能看祝福和点赞。"); });
+  $("cc-hangundo").addEventListener("click",function(){
+    api("/api/place/remove",{id:pid}).then(function(){ bar.hidden=true;
+      msg("已撤下，重新选位置挂吧。"); return refreshAll(libQ,libSort,libPage);
+    }).catch(function(e){msg(e.message,true);}); });
 }
 function stopPlace(){
   placeCtx=null; lockCamera(false);
