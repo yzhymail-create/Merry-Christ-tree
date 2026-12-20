@@ -2415,7 +2415,7 @@
             var lateKeys = ['cottage', 'toyShop', 'bakery', 'sleigh', 'reindeer', 'kidGirl', 'kidBoy'].filter(function (k) { return !MODELS[k]; });
             if (!MODELS.snowman) lateKeys.push('snowman');
             await Promise.all(lateKeys.map(function (k) {
-              return loadGLB(modelFiles[k], 30000).then(function (g) { if (g) MODELS[k] = g; });
+              return loadGLB(modelFiles[k], 60000).then(function (g) { if (g) MODELS[k] = g; else return loadGLB(modelFiles[k], 60000).then(function (g2) { if (g2) MODELS[k] = g2; }); });
             }));
             try { buildVillage(); } catch (e) {}
             try { buildSnowman(); } catch (e) {}
