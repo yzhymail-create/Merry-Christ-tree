@@ -97,3 +97,10 @@
 /* R-026 对照 NN/g 十原则+Apple HIG：触控目标≥44px */
 #music-btn{width:48px;height:48px}
 #decor-btn{width:48px!important;height:48px!important;right:72px!important}
+.cc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.cc-head h3{margin:0}
+.cc-exit{min-width:64px;min-height:48px;padding:10px 16px;border-radius:10px;
+  border:1px solid rgba(255,233,168,.5);background:rgba(255,201,31,.16);
+  color:#ffe9a8;font-size:15px;font-weight:700;cursor:pointer}
+.cc-parts button{min-height:44px;padding:10px 14px;font-size:14px}
+.cc-swatches button{width:40px;height:40px}

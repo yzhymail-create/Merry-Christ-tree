@@ -54,7 +54,6 @@ var PART_DEFS=[
 var PART_NAME={}; PART_DEFS.forEach(function(p){PART_NAME[p[0]]=p[1];});
 var PALETTE=["#d42426","#ffc21f","#1e6b34","#2456e0","#f4f8ff","#ff8fb5","#f28c28","#8338ec","#0e9594","#8a4b1f","#1a1a22","#d4af37"];
 var LOOPS=[["none","不动"],["swing","轻轻摆动"],["spin","慢慢旋转"],["float","上下浮动"],["twinkle","闪烁"],["music","随音乐闪"]];
-var CLICKS=[["none","无"],["bounce","弹跳"],["spin1","转一圈"],["stars","冒星星"],["blessing","显示祝福"]];
 
 var state=null;            // /api/state 缓存
 var designById={};
@@ -270,13 +269,12 @@ var panel=null;
 function buildPanel(){
   panel=document.createElement("div"); panel.id="cc-panel"; panel.hidden=true;
   panel.innerHTML=
-   '<h3>装扮圣诞树</h3>'+
+   '<div class="cc-head"><h3>装扮圣诞树</h3><button class="cc-exit" id="cc-close" type="button">退出</button></div>'+
    '<div class="cc-tabs">'+
      '<button data-mode="place">挂件</button><button data-mode="build">拼一个</button>'+
      '<button data-mode="color">配色</button><button data-mode="mine">我的</button>'+
      (adminSession?'<button data-mode="admin">管理</button>':"")+'</div>'+
    '<div id="cc-body"></div><div class="cc-msg" id="cc-msg"></div>'+
-   '<div class="cc-row"><button class="cc-btn" id="cc-close">收起</button></div>'; // R-026 次要信息不进第一屏
   document.body.appendChild(panel);
   var bar=document.createElement("div"); bar.id="cc-placebar"; bar.hidden=true; // R-025 底部大按钮常驻可见
   document.body.appendChild(bar);
@@ -493,30 +491,18 @@ function renderBuildTab(){
   if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   var b=$("cc-body");
   b.innerHTML=
-   '<p class="cc-small">点零件加到预览台（面板上方），选中零件后用滑杆调位置/大小/转角。最多 12 个零件。</p>'+
+   '<p class="cc-small">点零件往上加，滑杆调位置和大小。</p>'+
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
    '<div class="cc-row"><label>装饰名</label><input type="text" id="cc-bname" maxlength="16" placeholder="必填" value="'+esc(build.name)+'"></div>'+
-   '<div class="cc-row"><label>昵称</label><input type="text" id="cc-bnick" maxlength="12" placeholder="可选，不填生成游客名" value="'+esc(myNick)+'"></div>'+
    '<div class="cc-row"><label>祝福</label><input type="text" id="cc-bbless" maxlength="30" placeholder="可选，30字内" value="'+esc(build.blessing)+'"></div>'+
-   '<div class="cc-row"><label>循环动画</label><select id="cc-bloop">'+
-     LOOPS.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join("")+'</select>'+
-   '<label style="min-width:64px">点击事件</label><select id="cc-bclick">'+
-     CLICKS.map(function(o){return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join("")+'</select></div>'+
-   '<div class="cc-row"><label>权限</label><select id="cc-bperm">'+
-     '<option value="remix">可改版（别人能改一版，保留署名）</option><option value="use">只能用</option></select></div>'+
-   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">提交到共享库</button>'+
-   '<button class="cc-btn" id="cc-bnew">新建一件</button></div>'+
-   '<p class="cc-small">提交直接公开，不用等审核；不合适的会被差评删除或管理员删除。</p>';
-  $("cc-bloop").value=build.fx.loop; $("cc-bclick").value=build.fx.click; $("cc-bperm").value=build.perm;
+   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">做好了，分享出去</button>'+
+   '<button class="cc-btn" id="cc-bnew">重新拼</button></div>';
   b.querySelectorAll("[data-part]").forEach(function(btn){
     btn.addEventListener("click",function(){ addPart(btn.dataset.part); }); });
   ["cc-bname","cc-bbless"].forEach(function(id){ $(id).addEventListener("input",function(){
     build.name=$("cc-bname").value; build.blessing=$("cc-bbless").value; saveDraft(); }); });
-  $("cc-bloop").addEventListener("change",function(){build.fx.loop=this.value;saveDraft();});
-  $("cc-bclick").addEventListener("change",function(){build.fx.click=this.value;saveDraft();});
-  $("cc-bperm").addEventListener("change",function(){build.perm=this.value;saveDraft();});
   $("cc-bnew").addEventListener("click",function(){
     build={parts:[{t:"ball",x:0,y:0,z:0,s:1.1,c:"#d42426",role:"main"}],
       fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null,sel:0,undo:[],redo:[]};
@@ -541,8 +527,8 @@ function renderBuildCtl(){
   ctl.innerHTML=
    '<div class="cc-row"><label>零件</label><select id="cc-bsel">'+
      build.parts.map(function(q,i){return '<option value="'+i+'">'+(i+1)+'. '+PART_NAME[q.t]+'</option>';}).join("")+
-   '</select><button class="cc-btn" id="cc-bdup">复制</button><button class="cc-btn danger" id="cc-bdel">删除</button>'+
-   '<button class="cc-btn" id="cc-bundo">撤销</button><button class="cc-btn" id="cc-bredo">重做</button></div>'+
+   '</select><button class="cc-btn danger" id="cc-bdel">删这个</button>'+
+   '<button class="cc-btn" id="cc-bundo">撤销</button></div>'+
    (p?'<div class="cc-row"><label>左右</label><input type="range" id="cc-bx" min="-1.1" max="1.1" step="0.02" value="'+p.x+'"></div>'+
    '<div class="cc-row"><label>上下</label><input type="range" id="cc-by" min="-1.1" max="1.1" step="0.02" value="'+p.y+'"></div>'+
    '<div class="cc-row"><label>大小</label><input type="range" id="cc-bs" min="0.25" max="2.4" step="0.02" value="'+p.s+'"></div>'+
@@ -556,7 +542,7 @@ function renderBuildCtl(){
    (p.t==="plaque"?'<input type="text" id="cc-btext" maxlength="6" placeholder="牌上字≤6" value="'+esc(p.text||"")+'">':"")+'</div>':"");
   $("cc-bsel").value=String(build.sel);
   $("cc-bsel").addEventListener("change",function(){build.sel=+this.value;renderBuildCtl();showPreview(buildRecipe());});
-  $("cc-bdup").addEventListener("click",function(){
+  var _e_bdup=$("cc-bdup"); if(_e_bdup)_e_bdup.addEventListener("click",function(){
     if(build.parts.length>=12){msg("零件最多 12 个",true);return;}
     pushUndo(); var q=Object.assign({},build.parts[build.sel]); q.x+=0.15; q.y+=0.15;
     build.parts.push(q); build.sel=build.parts.length-1; saveDraft(); renderBuildCtl(); showPreview(buildRecipe()); });
@@ -567,7 +553,7 @@ function renderBuildCtl(){
   $("cc-bundo").addEventListener("click",function(){ // R-050 撤销/重做
     if(!build.undo.length) return; build.redo.push(JSON.stringify(build.parts));
     build.parts=JSON.parse(build.undo.pop()); build.sel=0; saveDraft(); renderBuildCtl(); showPreview(buildRecipe()); });
-  $("cc-bredo").addEventListener("click",function(){
+  var _e_bredo=$("cc-bredo"); if(_e_bredo)_e_bredo.addEventListener("click",function(){
     if(!build.redo.length) return; build.undo.push(JSON.stringify(build.parts));
     build.parts=JSON.parse(build.redo.pop()); build.sel=0; saveDraft(); renderBuildCtl(); showPreview(buildRecipe()); });
   if(!p) return;
@@ -596,7 +582,7 @@ function showPreview(recipe,scheme){
 function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
   build.name=$("cc-bname").value.trim(); build.blessing=$("cc-bbless").value.trim();
-  var nick=$("cc-bnick").value.trim();
+  var nick=myNick;
   if(!build.name){ msg("给装饰起个名字吧",true); return; }
   api("/api/design",{name:build.name,nick:nick,blessing:build.blessing,perm:build.perm,
     forkOf:build.forkOf,recipe:buildRecipe(),
@@ -616,7 +602,6 @@ function renderColorTab(){
   var designs=state?state.designs:[];
   if(!colorCtx.designId&&designs.length) colorCtx.designId=designs[0].id;
   b.innerHTML=
-   '<p class="cc-small">选一件装饰，给它配主色/辅色/点缀/发光色，形状不变。配色可保存共享，摆放时一键套用。</p>'+
    '<div class="cc-row"><label>装饰</label><select id="cc-cdesign">'+
      designs.map(function(d){return '<option value="'+d.id+'">'+esc(d.name)+'（'+esc(d.nick)+'）</option>';}).join("")+
    '</select></div>'+
@@ -625,17 +610,11 @@ function renderColorTab(){
        return '<button data-theme="'+s.id+'">'+esc(s.name)+'</button>';}).join(""):"")+'</div></div>'+
    [["main","主色"],["sub","辅色"],["accent","点缀"],["glow","发光"]].map(function(r){
      return '<div class="cc-row"><label>'+r[1]+'</label><input type="color" id="cc-c-'+r[0]+
-       '" value="'+colorCtx.scheme.colors[r[0]]+'"><span class="cc-small">'+colorCtx.scheme.colors[r[0]]+'</span></div>';
+       '" value="'+colorCtx.scheme.colors[r[0]]+'"></div>';
    }).join("")+
-   '<div class="cc-row"><label>材质</label><select id="cc-cmat">'+
-     [["matte","哑光"],["metal","金属"],["glass","玻璃"],["snow","雪面"]].map(function(o){
-       return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join("")+'</select>'+
-   '<label style="min-width:44px">图案</label><select id="cc-cpat">'+
-     [["none","无"],["stripes","条纹"],["dots","波点"],["plaid","格纹"]].map(function(o){
-       return '<option value="'+o[0]+'">'+o[1]+'</option>';}).join("")+'</select></div>'+
    '<div class="cc-row"><label>方案名</label><input type="text" id="cc-cname" maxlength="16" placeholder="给这套配色起名"></div>'+
-   '<div class="cc-row"><button class="cc-btn primary" id="cc-csave">保存并共享配色</button>'+
-   '<button class="cc-btn" id="cc-cplace">用这套配色去摆放</button></div>'+
+   '<div class="cc-row"><button class="cc-btn primary" id="cc-csave">保存这套配色</button>'+
+   '<button class="cc-btn" id="cc-cplace">去挂件</button></div>'+
    '<h3 style="font-size:13px">共享配色</h3><ul class="cc-list" id="cc-clist">'+
      (state?state.schemes.map(function(s){
        return '<li><span>'+esc(s.name)+'（'+esc(s.nick)+'） '+
@@ -643,7 +622,6 @@ function renderColorTab(){
            return '<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+s.colors[r]+'"></i>';}).join(" ")+
          '</span><button class="cc-btn" data-apply="'+s.id+'">套用</button></li>';}).join(""):"")+'</ul>';
   $("cc-cdesign").value=colorCtx.designId||"";
-  $("cc-cmat").value=colorCtx.scheme.material; $("cc-cpat").value=colorCtx.scheme.pattern;
   function previewColor(){
     var d=designById[colorCtx.designId]; if(d) showPreview(d.recipe,colorCtx.scheme); }
   $("cc-cdesign").addEventListener("change",function(){colorCtx.designId=this.value;previewColor();});
@@ -654,8 +632,6 @@ function renderColorTab(){
         renderColorTab(); } }); });
   ["main","sub","accent","glow"].forEach(function(r){
     $("cc-c-"+r).addEventListener("input",function(){ colorCtx.scheme.colors[r]=this.value; previewColor(); }); });
-  $("cc-cmat").addEventListener("change",function(){colorCtx.scheme.material=this.value;previewColor();});
-  $("cc-cpat").addEventListener("change",function(){colorCtx.scheme.pattern=this.value;previewColor();});
   $("cc-csave").addEventListener("click",function(){
     var name=$("cc-cname").value.trim();
     if(!name){msg("给配色方案起个名字",true);return;}
@@ -667,7 +643,7 @@ function renderColorTab(){
     .catch(function(e){msg(e.message,true);});
   });
   $("cc-cplace").addEventListener("click",function(){
-    msg("先保存配色，再到摆放页选装饰和这套配色。"); setMode("place"); });
+    msg("到挂件页选一件挂上。"); setMode("place"); });
   b.querySelectorAll("[data-apply]").forEach(function(btn){
     btn.addEventListener("click",function(){
       var s=state.schemes.filter(function(x){return x.id===btn.dataset.apply;})[0];
@@ -691,12 +667,12 @@ function renderMineTab(){
        return '<li><span>'+esc(d?d.name:p.designId)+'（'+(p.zone==="tree"?"树上":"雪地")+'）</span>'+
        '<button class="cc-btn" data-move="'+p.id+'">移动</button>'+
        '<button class="cc-btn danger" data-unplace="'+p.id+'">撤下</button></li>';}).join("")
-       :'<li><span>还没挂，去「物件摆放」选一件。</span></li>')+'</ul>'+
-   '<h3 style="font-size:13px">我搭建的装饰</h3><ul class="cc-list">'+
+       :'<li><span>还没挂，去「挂件」选一件。</span></li>')+'</ul>'+
+   '<h3 style="font-size:13px">我拼的挂件</h3><ul class="cc-list">'+
      (myD.length?myD.map(function(d){
        return '<li><span>'+esc(d.name)+' 👍'+d.up+' 👎'+d.down+'</span>'+
        '<button class="cc-btn danger" data-deldesign="'+d.id+'">删除</button></li>';}).join("")
-       :'<li><span>还没搭建，去「物件搭建」做一件。</span></li>')+'</ul>'+
+       :'<li><span>还没拼，去「拼一个」做一件。</span></li>')+'</ul>'+
    '<h3 style="font-size:13px">我的配色</h3><ul class="cc-list">'+
      (myS.length?myS.map(function(s){
        return '<li><span>'+esc(s.name)+'</span><button class="cc-btn danger" data-delscheme="'+s.id+'">删除</button></li>';}).join("")
