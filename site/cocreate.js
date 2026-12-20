@@ -203,7 +203,7 @@ window.__xmasAnim=function(t){
       var k=0.75+0.45*Math.sin(t*(on?6.0:2.4)+o.phase);                        // R-071 频率上限
       g.traverse(function(m){ if(m.isSprite) m.material.opacity=0.55*k; }); }
     if(o.flashUntil&&performance.now()<o.flashUntil){ // 刚挂上闪几下，让用户看见挂在哪
-      var fk=1+0.55*Math.abs(Math.sin(performance.now()/160));
+      var fk=1+0.9*Math.abs(Math.sin(performance.now()/140)); g.rotation.z=Math.sin(performance.now()/70)*0.35;
       g.scale.setScalar((o.baseScale||1)*fk); }
     else if(o.baseScale) g.scale.setScalar(o.baseScale);
     if(o.clickT>0){ var e=(performance.now()-o.clickT)/650;
@@ -483,7 +483,9 @@ function confirmPlace(){
     if(body.nick){myNick=body.nick;localStorage.setItem("cc_nick",myNick);} }
   var path=moveId?"/api/place/move":"/api/place";
   if(moveId) body.id=moveId;
-  var hangPos=null;
+  var _d=designById[placeCtx.designId];
+  var _chk=_d?checkPlace(_d,placeCtx.zone,placeCtx.theta,placeCtx.y,placeCtx.x,placeCtx.z,placeCtx.scale,placeCtx.moveId):null;
+  var hangPos=_chk&&_chk.pos?_chk.pos:[placeCtx.x,placeCtx.y,placeCtx.z];
   api(path,body).then(function(){
     stopPlace();
     return refreshAll(libQ,libSort,libPage);
@@ -491,9 +493,10 @@ function confirmPlace(){
     var best=null,bd=1e9;
     (state?state.placements:[]).forEach(function(pp){
       if(pp.designId!==body.designId) return;
-      var dd=Math.hypot(pp.pos[0]-(body.x||0),pp.pos[2]-(body.z||0));
+      var dd=Math.hypot(pp.pos[0]-hangPos[0],pp.pos[1]-hangPos[1],pp.pos[2]-hangPos[2]);
       if(dd<bd){bd=dd;best=pp;} });
-    if(best&&placedObjs[best.id]) placedObjs[best.id].flashUntil=performance.now()+2600;
+    if(best&&placedObjs[best.id]){ placedObjs[best.id].flashUntil=performance.now()+3200;
+      burstStars(new THREE.Vector3(best.pos[0],best.pos[1],best.pos[2])); }
     msg("挂好了！闪的那里就是。点它能看祝福和点赞。");
   }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message,true); }); // R-111 失败不丢选择，可重试
@@ -619,7 +622,7 @@ function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
   build.name=$("cc-bname").value.trim(); build.blessing=$("cc-bbless").value.trim();
   var nick=myNick;
-  if(!build.name) build.name="我的挂件"+Math.floor(100+Math.random()*900); // 不强制起名
+  if(!build.name) build.name="我的小挂件"; // 不强制起名
   api("/api/design",{name:build.name,nick:nick,blessing:build.blessing,perm:build.perm,
     forkOf:build.forkOf,recipe:buildRecipe(),
     idem:"design-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
@@ -672,7 +675,7 @@ function renderColorTab(){
     $("cc-c-"+r).addEventListener("input",function(){ colorCtx.scheme.colors[r]=this.value; previewColor(); }); });
   $("cc-csave").addEventListener("click",function(){
     var name=$("cc-cname").value.trim();
-    if(!name) name="我的配色"+Math.floor(100+Math.random()*900);
+    if(!name) name="我的配色";
     api("/api/scheme",{name:name,nick:myNick,colors:colorCtx.scheme.colors,
       material:colorCtx.scheme.material,pattern:colorCtx.scheme.pattern,
       idem:"scheme-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
