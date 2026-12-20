@@ -249,7 +249,7 @@ function refreshAll(q,sort,page){
 
 /* ---------- 缩略图（R-055 自动生成，2D 示意） ---------- */
 function thumb(canvas,recipe){
-  var c=canvas.getContext("2d"); canvas.width=160; canvas.height=110;
+  var c=canvas.getContext("2d"); canvas.width=320; canvas.height=220; c.scale(2,2);
   c.fillStyle="#101a3d"; c.fillRect(0,0,160,110);
   recipe.parts.forEach(function(p){
     var x=80+p.x*52,y=55-p.y*52,r=13*p.s; c.fillStyle=p.c; c.strokeStyle=p.c;
@@ -502,13 +502,14 @@ function renderBuildTab(){
   if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   var b=$("cc-body");
   b.innerHTML=
-   '<p class="cc-small">点零件往上加，滑杆调位置和大小。</p>'+
+   '<canvas id="cc-bprev" class="cc-bprev"></canvas>'+
+   '<p class="cc-small">上面就是你拼的样子。点零件往上加，滑杆调位置和大小。</p>'+
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
      return '<button data-part="'+p[0]+'">+'+p[1]+'</button>'; }).join("")+'</div>'+
    '<div id="cc-build-ctl"></div>'+
    '<div class="cc-row"><label>名字</label><input type="text" id="cc-bname" maxlength="16" placeholder="可不填，随便玩" value="'+esc(build.name)+'"></div>'+
    '<div class="cc-row"><label>祝福</label><input type="text" id="cc-bbless" maxlength="30" placeholder="可选，30字内" value="'+esc(build.blessing)+'"></div>'+
-   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">做好了，分享出去</button>'+
+   '<div class="cc-row"><button class="cc-btn primary" id="cc-bsubmit">拼好了，挂到树上</button>'+
    '<button class="cc-btn" id="cc-bnew">重新拼</button></div>';
   b.querySelectorAll("[data-part]").forEach(function(btn){
     btn.addEventListener("click",function(){ addPart(btn.dataset.part); }); });
@@ -589,6 +590,7 @@ function showPreview(recipe,scheme){
   previewGroup.add(g);
   previewGroup.position.set(-3.1,4.9,3.2); previewGroup.scale.setScalar(1.35); // 面板上方可见区
   previewGroup.visible=true;
+  var cv=$("cc-bprev"); if(cv) thumb(cv,recipe); // 面板内效果图，拼什么样看得见
 }
 function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
@@ -600,9 +602,11 @@ function submitBuild(){
     idem:"design-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
   .then(function(d){
     if(nick){myNick=nick;localStorage.setItem("cc_nick",nick);}
-    msg("已公开到共享库：「"+d.design.name+"」，别人能挂它了。");
+    var newId=d.design.id;
     localStorage.removeItem("cc_draft"); build=null;
-    return refreshAll("","new",0);
+    return refreshAll("","new",0).then(function(){
+      msg("拼好了！点树上位置，再点「挂到树上」。");
+      startPlace(newId,null); });
   }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message+"（草稿已保存，改完再提交）",true); }); // R-111
 }
