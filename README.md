@@ -1,6 +1,6 @@
 # 圣诞树共创试点
 
-需求依据：`docs/需求规格说明书.md` v0.6（62 条 R 编号，台账在第 16 章）。
+需求依据：`docs/需求规格说明书.md` v0.7（63 条 R 编号，台账在第 16 章）。
 
 - 试点站（不对外发布，只供用户审）：https://xmas-cocreate-temp.pages.dev/
 - 部署：Cloudflare Pages 项目 `xmas-cocreate-temp`（分支 main）+ KV `xmas-cocreate`（绑定 DB）

@@ -81,7 +81,10 @@ function loadState(q,sort,page){
     // 摆放引用的设计可能不在当前页，逐个补进缓存（试点量小）
     return d; });
 }
-function msg(t,bad){ var m=$("cc-msg"); if(m){m.textContent=t||"";m.className="cc-msg"+(bad?" bad":"");} }
+function msg(t,bad){ var m=$("cc-msg"); if(m){m.textContent=t||"";m.className="cc-msg"+(bad?" bad":"");}
+  var st=$("cc-pstatus"); if(st&&placeCtx){st.textContent=t||"";st.className="cc-pstatus"+(bad?" bad":"");}
+  if(t&&panel&&panel.hidden&&!placeCtx){ var to=$("cc-toast"); if(to){to.textContent=t;to.hidden=false;
+    clearTimeout(to._t); to._t=setTimeout(function(){to.hidden=true;},2600);} } }
 
 /* ---------- 零件几何/材质缓存（R-093 共用几何与材质） ---------- */
 var geoCache={}, matCache={};
@@ -280,6 +283,10 @@ function buildPanel(){
    '<a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener">vinish.dev</a>，CC BY 4.0；'+
    '"Kid with a Flashlight"、"Beginner Kid Skater" by <a href="https://polyfork.dev/" target="_blank" rel="noopener">polyfork.dev</a>（CC BY 4.0）</div>';
   document.body.appendChild(panel);
+  var bar=document.createElement("div"); bar.id="cc-placebar"; bar.hidden=true; // R-025 底部大按钮常驻可见
+  document.body.appendChild(bar);
+  var toast=document.createElement("div"); toast.id="cc-toast"; toast.hidden=true;
+  document.body.appendChild(toast);
   panel.querySelectorAll(".cc-tabs button").forEach(function(b){
     b.addEventListener("click",function(){ setMode(b.dataset.mode); }); });
   $("cc-close").addEventListener("click",function(){ panel.hidden=true; stopPlace(); stopPreview(); });
@@ -305,7 +312,7 @@ function designCardsHTML(list,selId){
     return '<div class="cc-card'+(d.id===selId?" sel":"")+'" data-id="'+d.id+'">'+
       '<canvas></canvas><div class="nm">'+esc(d.name)+'</div>'+
       '<div class="by">'+esc(d.nick)+(d.lineage&&d.lineage.length?" · 改自 "+esc(d.lineage.join("→")):"")+
-      ' · 👍'+d.up+'</div></div>'; }).join("")+'</div>';
+      ' · 👍'+d.up+'</div><button class="cc-hang" type="button">挂这个</button></div>'; }).join("")+'</div>'; // R-025
 }
 function paintThumbs(list){
   var cards=panel.querySelectorAll(".cc-card");
@@ -381,40 +388,50 @@ function nearestValid(design,ctx){
   }
   return null;
 }
-function startPlace(designId,moveId,preset){
+function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个→点树定位→大按钮挂到树上
   var design=designById[designId]; if(!design) return;
   selDesignId=designId;
-  placeCtx=preset||{zone:"tree",theta:0.68,y:5.1,x:0,z:5.6,scale:1,rotY:0,moveId:moveId||null}; // 初始位置在面板上方可见区
+  placeCtx=preset||{zone:"tree",theta:0.68,y:4.6,x:0,z:5.6,scale:1,rotY:0,moveId:moveId||null};
   placeCtx.designId=designId; placeCtx.moveId=moveId||null;
   lockCamera(true); // R-024 编辑锁定镜头
-  if(panel) panel.classList.add("cc-compact"); // 摆放时收起库列表，露出画面拖拽
-  var ctl=$("cc-place-ctl"); if(!ctl){ setMode("place"); ctl=$("cc-place-ctl"); }
-  ctl.innerHTML=
-   '<p class="cc-small">已选「'+esc(design.name)+'」。在画面上拖动找位置：绿色能放，红色是干涉（原因写在下面）。</p>'+
-   '<div class="cc-row"><label>放哪里</label><select id="cc-zone"><option value="tree">挂树上</option>'+
-   '<option value="ground">放雪地</option></select></div>'+
-   '<div class="cc-row"><label>大小</label><input type="range" id="cc-pscale" min="0.5" max="2.2" step="0.05" value="'+placeCtx.scale+'"></div>'+
-   '<div class="cc-row"><label>角度</label><input type="range" id="cc-prot" min="-3.14" max="3.14" step="0.05" value="'+placeCtx.rotY+'"></div>'+
-   '<div class="cc-row"><label>配色</label><select id="cc-pscheme"><option value="">原色</option>'+
-     (state?state.schemes.map(function(s){return '<option value="'+s.id+'">'+esc(s.name)+'（'+esc(s.nick)+'）</option>';}).join(""):"")+
-   '</select></div>'+
-   (moveId?'':'<div class="cc-row"><label>祝福</label><input type="text" id="cc-pbless" maxlength="30" placeholder="可选，30字内，点挂件时显示"></div>'+
-   '<div class="cc-row"><label>昵称</label><input type="text" id="cc-pnick" maxlength="12" placeholder="可选" value="'+esc(myNick)+'"></div>')+
-   '<div class="cc-row"><button class="cc-btn primary" id="cc-pconfirm">就放这里</button>'+
-   '<button class="cc-btn" id="cc-psnap" hidden>吸附到最近合法位置</button>'+
-   '<button class="cc-btn" id="cc-pcancel">取消</button></div>';
-  $("cc-zone").value=placeCtx.zone;
-  $("cc-zone").addEventListener("change",function(){placeCtx.zone=this.value;updateGhost();});
-  $("cc-pscale").addEventListener("input",function(){placeCtx.scale=+this.value;updateGhost();});
-  $("cc-prot").addEventListener("input",function(){placeCtx.rotY=+this.value;updateGhost();});
-  $("cc-pscheme").addEventListener("change",function(){selSchemeId=this.value||null;updateGhost();});
-  $("cc-pcancel").addEventListener("click",function(){stopPlace();ctl.innerHTML="";});
-  $("cc-psnap").addEventListener("click",function(){
-    var nv=nearestValid(design,placeCtx);
-    if(nv){ Object.assign(placeCtx,nv); updateGhost(); msg("已吸附到最近合法位置"); }
-    else msg("附近没有合法位置，拖远一点",true); });
+  if(panel) panel.hidden=true; // R-025 面板收起，整棵树可见
+  hidePop();
+  var bar=$("cc-placebar"); if(!bar) return;
+  bar.hidden=false;
+  bar.innerHTML=
+   '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点树上任意位置，挂件就移到那里</div>'+
+   '<div class="cc-pstatus" id="cc-pstatus"></div>'+
+   (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选，30字内）">'+
+   '<input type="text" id="cc-pnick" maxlength="12" placeholder="你的昵称（可选）" value="'+esc(myNick)+'">')+
+   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm">挂到树上</button>'+
+   '<button class="cc-btn big" id="cc-pmove">换个位置</button>'+
+   '<button class="cc-btn big" id="cc-pzone">放雪地</button>'+
+   '<button class="cc-btn big" id="cc-pcancel">取消</button></div>';
+  $("cc-pcancel").addEventListener("click",function(){stopPlace(); if(panel)panel.hidden=false;});
+  $("cc-pzone").addEventListener("click",function(){
+    placeCtx.zone=placeCtx.zone==="tree"?"ground":"tree";
+    if(placeCtx.zone==="ground"){placeCtx.x=5.6;placeCtx.z=3.2;}
+    syncPlaceBar(); updateGhost(); });
+  $("cc-pmove").addEventListener("click",function(){ // 换个位置：无效时吸附最近合法，有效时换一处
+    if(!placeCtx.valid){ var nv=nearestValid(design,placeCtx);
+      if(nv){Object.assign(placeCtx,nv);updateGhost();} else msg("附近没有合法位置，点树上别处试试",true);
+      return; }
+    for(var i=0;i<24;i++){ var c=Object.assign({},placeCtx);
+      if(c.zone==="tree"){c.theta+=0.9;c.y=2.4+((c.y-2.4+0.85)%4.2);}
+      else{c.x=-c.x;c.z+=1.6;}
+      var r=checkPlace(design,c.zone,c.theta,c.y,c.x,c.z,c.scale,c.moveId);
+      if(r.ok){Object.assign(placeCtx,c);updateGhost();return;} }
+    msg("没找到别的好位置，点树上任意位置自己选",true); });
   $("cc-pconfirm").addEventListener("click",confirmPlace);
+  syncPlaceBar();
   updateGhost();
+  if(!placeCtx.valid){ var nv0=nearestValid(design,placeCtx); // R-025 一进来就停在能挂的位置
+    if(nv0){Object.assign(placeCtx,nv0);updateGhost();} }
+}
+function syncPlaceBar(){ // R-025 大按钮文案随区域变
+  var z=$("cc-pzone"), c=$("cc-pconfirm"); if(!placeCtx) return;
+  if(z) z.textContent=placeCtx.zone==="tree"?"放雪地":"挂树上";
+  if(c) c.textContent=placeCtx.moveId?"就放这里":(placeCtx.zone==="tree"?"挂到树上":"放到雪地");
 }
 function updateGhost(){
   if(!placeCtx||!ensureGroups()) return;
@@ -437,9 +454,8 @@ function updateGhost(){
   ghostGroup.scale.setScalar(placeCtx.scale);
   ghostGroup.rotation.y=(placeCtx.zone==="tree"?Math.atan2(pos[0],pos[2]):0)+placeCtx.rotY;
   X.scene.add(ghostGroup);
-  var btn=$("cc-pconfirm"), snap=$("cc-psnap");
+  var btn=$("cc-pconfirm");
   if(btn) btn.disabled=!r.ok; // R-041 干涉确认禁用
-  if(snap) snap.hidden=r.ok;
   if(!r.ok){ // R-042 半透明最近合法预览
     var nv=nearestValid(design,placeCtx);
     if(nv){ var nr=checkPlace(design,nv.zone,nv.theta,nv.y,nv.x,nv.z,nv.scale,nv.moveId);
@@ -448,8 +464,8 @@ function updateGhost(){
       ghost2Group.scale.setScalar(placeCtx.scale);
       ghost2Group.rotation.y=(nv.zone==="tree"?Math.atan2(nr.pos[0],nr.pos[2]):0)+placeCtx.rotY;
       X.scene.add(ghost2Group); }
-    msg(r.reason+"。点「吸附到最近合法位置」或拖开一点。",true); // R-042/R-110
-  } else msg("位置合法，点「就放这里」确认。");
+    msg(r.reason+"。点「换个位置」或点树上别处。",true); // R-042/R-110
+  } else msg("位置可以，点下面大按钮就挂上了。");
 }
 function confirmPlace(){
   if(!placeCtx||!placeCtx.valid) return;
@@ -464,14 +480,15 @@ function confirmPlace(){
   var path=moveId?"/api/place/move":"/api/place";
   if(moveId) body.id=moveId;
   api(path,body).then(function(){
+    stopPlace();
     msg(moveId?"已移动。":"挂好了！点它能看祝福和点赞。");
-    stopPlace(); var ctl=$("cc-place-ctl"); if(ctl)ctl.innerHTML="";
     return refreshAll(libQ,libSort,libPage);
   }).then(function(){ $("cc-quota").textContent=quotaText(); })
    .catch(function(e){ msg(e.message,true); }); // R-111 失败不丢选择，可重试
 }
 function stopPlace(){
   placeCtx=null; lockCamera(false);
+  var bar=$("cc-placebar"); if(bar) bar.hidden=true; // R-025
   if(panel) panel.classList.remove("cc-compact");
   var X=window.__xmas; if(!X) return;
   if(ghostGroup){X.scene.remove(ghostGroup);ghostGroup=null;}
@@ -818,9 +835,13 @@ function initPointer(){
     var hits=ray.intersectObjects(placementsGroup.children,true);
     return hits.length?hits[0].object.userData.placementId:null;
   }
-  dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY]; });
+  dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY];
+    if(placeCtx) moveGhostTo(e); }); // R-025 点树上任意位置挂件就移到那里
   dom.addEventListener("pointermove",function(e){
     if(!placeCtx||!downXY) return;
+    moveGhostTo(e);
+  });
+  function moveGhostTo(e){
     // 摆放拖拽：射线交树壳圆柱/地面环带（R-040）
     ndc.set(e.clientX/window.innerWidth*2-1,-(e.clientY/window.innerHeight)*2+1);
     ray.setFromCamera(ndc,X.camera);
@@ -839,7 +860,11 @@ function initPointer(){
         if(tg>0){ placeCtx.x=o.x+dir.x*tg; placeCtx.z=o.z+dir.z*tg; } }
     }
     updateGhost();
-  });
+    if(placeCtx&&!placeCtx.valid){ var d2=designById[placeCtx.designId];
+      var nv2=d2&&nearestValid(d2,placeCtx);
+      if(nv2){Object.assign(placeCtx,nv2);updateGhost();
+        msg("已自动避开已有挂件，点下面大按钮就挂上了。");} }
+  }
   dom.addEventListener("pointerup",function(e){
     var moved=downXY?Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1]):99;
     var quick=downAt&&Date.now()-downAt<450;

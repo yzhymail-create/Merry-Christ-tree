@@ -64,3 +64,23 @@
 @media (max-width:520px){#cc-panel{left:8px;right:8px;max-height:76vh}}
 #cc-panel.cc-compact{max-height:46vh}
 #cc-panel.cc-compact #cc-lib,#cc-panel.cc-compact .cc-credit{display:none}
+/* R-025 摆放三步：卡上「挂这个」+ 底部大按钮条，确认按钮常驻可见 */
+.cc-hang{display:block;width:100%;margin-top:6px;padding:9px 0;border:none;border-radius:8px;
+  background:#ffc21f;color:#231a00;font-weight:700;font-size:14px;cursor:pointer}
+#cc-placebar{position:fixed;left:8px;right:8px;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 10px);
+  z-index:43;max-width:520px;margin:0 auto;background:rgba(8,12,30,.96);
+  border:1px solid rgba(255,233,168,.45);border-radius:14px;padding:10px;color:#e8efff;
+  box-shadow:0 12px 40px rgba(0,0,0,.55)}
+#cc-placebar[hidden]{display:none}
+.cc-ptitle{font-size:14px;font-weight:700;color:#ffe9a8;margin-bottom:4px}
+.cc-pstatus{min-height:18px;font-size:12.5px;color:#b9f5c9;margin-bottom:6px}
+.cc-pstatus.bad{color:#ff9d9d}
+#cc-placebar input[type=text]{width:100%;box-sizing:border-box;margin:0 0 6px;background:rgba(0,0,0,.45);
+  color:#e8efff;border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:9px;font-size:14px}
+.cc-prow{display:flex;gap:6px}
+.cc-btn.big{flex:1;padding:14px 4px;font-size:15px;border-radius:10px}
+.cc-btn.big.primary{flex:1.6;font-size:17px}
+#cc-toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:44;
+  background:rgba(8,12,30,.95);border:1px solid rgba(255,233,168,.5);color:#ffe9a8;
+  border-radius:999px;padding:10px 18px;font-size:14px;white-space:nowrap}
+#cc-toast[hidden]{display:none}
