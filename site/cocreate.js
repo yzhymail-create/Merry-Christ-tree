@@ -202,6 +202,10 @@ window.__xmasAnim=function(t){
       var bgm=$("bgm"); var on=fx.loop==="music"&&bgm&&!bgm.paused;
       var k=0.75+0.45*Math.sin(t*(on?6.0:2.4)+o.phase);                        // R-071 频率上限
       g.traverse(function(m){ if(m.isSprite) m.material.opacity=0.55*k; }); }
+    if(o.flashUntil&&performance.now()<o.flashUntil){ // 刚挂上闪几下，让用户看见挂在哪
+      var fk=1+0.55*Math.abs(Math.sin(performance.now()/160));
+      g.scale.setScalar((o.baseScale||1)*fk); }
+    else if(o.baseScale) g.scale.setScalar(o.baseScale);
     if(o.clickT>0){ var e=(performance.now()-o.clickT)/650;
       if(e>=1){ o.clickT=0; }
       else if(fx.click==="bounce") g.position.y+=Math.sin(e*Math.PI)*0.22;
@@ -236,7 +240,7 @@ function renderPlacements(){
     g.traverse(function(m){m.userData.placementId=p.id;});
     placementsGroup.add(g);
     placedObjs[p.id]={group:g,basePos:g.position.clone(),baseRotY:baseRotY,
-      fx:d.recipe.fx||{loop:"none",click:"none"},phase:Math.random()*6.28,clickT:0,coolUntil:0};
+      fx:d.recipe.fx||{loop:"none",click:"none"},phase:Math.random()*6.28,clickT:0,coolUntil:0,baseScale:p.scale};
   });
 }
 function refreshAll(q,sort,page){
@@ -383,7 +387,8 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
   selDesignId=designId;
   placeCtx=preset||{zone:"tree",theta:0.68,y:4.6,x:0,z:5.6,scale:1,rotY:0,moveId:moveId||null};
   placeCtx.designId=designId; placeCtx.moveId=moveId||null;
-  lockCamera(true); // R-024 编辑锁定镜头
+  lockCamera(true);
+  if(window.__xmas&&window.__xmas.setDist) window.__xmas.setDist(17); // 进摆放自动拉近看清树
   if(panel) panel.hidden=true; // R-025 面板收起，整棵树可见
   hidePop();
   var bar=$("cc-placebar"); if(!bar) return;
@@ -471,10 +476,18 @@ function confirmPlace(){
     if(body.nick){myNick=body.nick;localStorage.setItem("cc_nick",myNick);} }
   var path=moveId?"/api/place/move":"/api/place";
   if(moveId) body.id=moveId;
+  var hangPos=null;
   api(path,body).then(function(){
     stopPlace();
-    msg(moveId?"已移动。":"挂好了！点它能看祝福和点赞。");
     return refreshAll(libQ,libSort,libPage);
+  }).then(function(){
+    var best=null,bd=1e9;
+    (state?state.placements:[]).forEach(function(pp){
+      if(pp.designId!==body.designId) return;
+      var dd=Math.hypot(pp.pos[0]-(body.x||0),pp.pos[2]-(body.z||0));
+      if(dd<bd){bd=dd;best=pp;} });
+    if(best&&placedObjs[best.id]) placedObjs[best.id].flashUntil=performance.now()+2600;
+    msg("挂好了！闪的那里就是。点它能看祝福和点赞。");
   }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message,true); }); // R-111 失败不丢选择，可重试
 }
@@ -809,12 +822,17 @@ function initPointer(){
     var hits=ray.intersectObjects(placementsGroup.children,true);
     return hits.length?hits[0].object.userData.placementId:null;
   }
+  var activePtrs={};
   dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY];
-    if(placeCtx) moveGhostTo(e); }); // R-025 点树上任意位置挂件就移到那里
+    activePtrs[e.pointerId]=1;
+    if(placeCtx&&Object.keys(activePtrs).length===1) moveGhostTo(e); });
   dom.addEventListener("pointermove",function(e){
     if(!placeCtx||!downXY) return;
+    if(Object.keys(activePtrs).length>1) return; // 双指缩放镜头，不挪挂件
     moveGhostTo(e);
   });
+  ["pointerup","pointercancel"].forEach(function(t){
+    dom.addEventListener(t,function(e){ delete activePtrs[e.pointerId]; }); });
   function moveGhostTo(e){
     // 摆放拖拽：射线交树壳圆柱/地面环带（R-040）
     ndc.set(e.clientX/window.innerWidth*2-1,-(e.clientY/window.innerHeight)*2+1);

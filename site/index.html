@@ -618,8 +618,8 @@
             }
           });
           dom.addEventListener('pointermove', function (e) {
-            if (document.body.dataset.ccLock) return; /* R-024 共创编辑锁定镜头 */
             if (!dragging || !pointers[e.pointerId]) return;
+            if (document.body.dataset.ccLock && Object.keys(pointers).length < 2) return; /* 摆放中单指挪挂件，双指缩放转镜头 */
             pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
             var ids = Object.keys(pointers);
             if (ids.length === 2) {
@@ -650,7 +650,7 @@
           return ctl;
         }
         var controls = makeControls(camera, renderer.domElement);
-        window.__xmas = { scene: scene, camera: camera, renderer: renderer, controls: controls }; /* 共创试点挂载点 R-002 */
+        window.__xmas = { scene: scene, camera: camera, renderer: renderer, controls: controls, setDist: function(d){ tDist = Math.max(6, Math.min(48, d)); } }; /* 共创试点挂载点 R-002 */
 
         function frameCamera() {
           var w = container.clientWidth, h = container.clientHeight;
