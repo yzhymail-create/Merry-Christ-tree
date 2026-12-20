@@ -22,6 +22,7 @@ chk("音乐离页停", html.includes("visibilitychange") || js.includes("visibil
 chk("退出按钮", js.includes("cc-exit"));
 chk("三页签", js.includes("拼一个") && js.includes("配色"));
 chk("竖屏距离23", html.includes("portrait ? 23"));
+chk("自动旋转默认开", html.includes("autoRotate: true"));
 console.log("缓存版本:", (html.match(/cocreate\.js\?v=([a-z0-9]+)/) || [])[1]);
 console.log(fail ? `回归失败 ${fail} 项，禁止发布` : "回归全绿，可以发布");
 process.exit(fail ? 1 : 0);

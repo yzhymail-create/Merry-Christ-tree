@@ -517,7 +517,7 @@ function stopPlace(){
   if(ghost2Group){X.scene.remove(ghost2Group);ghost2Group=null;}
 }
 function lockCamera(on){ // R-024 编辑时锁定镜头旋转
-  var X=window.__xmas; if(X&&X.controls) X.controls.autoRotate=false;
+  var X=window.__xmas; if(X&&X.controls) X.controls.autoRotate=!on; /* 摆放停转，退出恢复 */
   document.body.dataset.ccLock=on?"1":"";
 }
 

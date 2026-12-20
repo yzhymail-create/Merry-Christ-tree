@@ -581,7 +581,7 @@
             /* 开场镜头固定死：初始不自动旋转，首帧姿态从第一帧就确定，
                两次重新加载的首帧取景必须一致；用户第一次在画布上
                pointerdown 或滚轮缩放时才恢复自动旋转（见下方 wake） */
-            autoRotate: false,
+            autoRotate: true, /* 打开就自动旋转 */
             setDistance: function (d) { tDist = d; },
             snapDistance: function (d) { dist = d; tDist = d; },   /* 首帧就到位：不从近处慢慢拉远，免得竖屏首屏几秒内雪人还在画面外 */
             setTargetY: function (y) { target.y = y; },
