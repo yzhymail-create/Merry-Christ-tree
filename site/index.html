@@ -650,7 +650,7 @@
           return ctl;
         }
         var controls = makeControls(camera, renderer.domElement);
-        window.__xmas = { scene: scene, camera: camera, renderer: renderer, controls: controls, setDist: function(d){ tDist = Math.max(6, Math.min(48, d)); } }; /* 共创试点挂载点 R-002 */
+        window.__xmas = { scene: scene, camera: camera, renderer: renderer, controls: controls, setDist: function(d){ controls.setDistance(Math.max(6, Math.min(48, d))); } }; /* 共创试点挂载点 R-002 */
 
         function frameCamera() {
           var w = container.clientWidth, h = container.clientHeight;

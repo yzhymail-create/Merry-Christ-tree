@@ -546,7 +546,7 @@ function renderBuildTab(){
   if(!build){ build=newDraft(); build.sel=0; build.undo=[]; build.redo=[]; }
   var b=$("cc-body");
   b.innerHTML=
-   '<div class="cc-bwin"><div class="cc-bwin-title">在这里拼，拼好再整体挂到树上</div>'+
+   '<div class="cc-bwin"><div class="cc-bwin-title">在这里拼，拼好再去放置</div>'+
    '<canvas id="cc-bcanvas"></canvas>'+
    '<p class="cc-small">手指在上面拖，选中的零件跟着走。</p></div>'+
    '<div class="cc-parts">'+PART_DEFS.map(function(p){
