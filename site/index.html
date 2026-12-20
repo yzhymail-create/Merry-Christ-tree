@@ -619,7 +619,6 @@
           });
           dom.addEventListener('pointermove', function (e) {
             if (!dragging || !pointers[e.pointerId]) return;
-            if (document.body.dataset.ccLock && Object.keys(pointers).length < 2) return; /* 摆放中单指挪挂件，双指缩放转镜头 */
             pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
             var ids = Object.keys(pointers);
             if (ids.length === 2) {
@@ -2442,6 +2441,6 @@
     </script>
     <button id="music-btn" type="button" aria-label="音乐开关">♪</button>
     <link rel="stylesheet" href="cocreate.css?v=20261220g" />
-    <script src="cocreate.js?v=20261220h"></script>
+    <script src="cocreate.js?v=20261220j"></script>
   </body>
 </html>

@@ -402,7 +402,7 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
   var bar=$("cc-placebar"); if(!bar) return;
   bar.hidden=false;
   bar.innerHTML=
-   '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点任意位置，它就移到那里</div>'+
+   '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点位置挪挂件，拖动转镜头，双指缩放</div>'+
    '<div class="cc-pstatus" id="cc-pstatus"></div>'+
    (moveId?'':'<label class="cc-blabel">写你的祝福语（可不写，挂上去点它能看到）</label>'+
    '<input type="text" id="cc-pbless" maxlength="30" placeholder="比如：圣诞快乐，天天开心">')+
@@ -805,8 +805,7 @@ function showPop(p,sx,sy){
    '</div>'+
    '<div class="cc-row" style="margin-top:8px">'+
      (d.perm==="remix"?'<button class="cc-btn" id="cc-fork">改一版</button>':"")+
-     (mine?'<button class="cc-btn danger" id="cc-unplace2">撤下我的</button>':"")+
-     (adminSession?'<button class="cc-btn danger" id="cc-admin-del">管理员删除</button>':"")+
+     /* 删除不在小卡出现：撤下在「我的」，管理员删在「管理」 */
    '</div><div class="cc-msg" id="cc-popmsg"></div>';
   pop.hidden=false;
   pop.style.left=clamp(sx,130,window.innerWidth-130)+"px";
@@ -880,12 +879,8 @@ function initPointer(){
     document.addEventListener(t,function(){ if(dragPart){dragPart=null; saveDraft(); renderBuildCtl();} }); });
   dom.addEventListener("pointerdown",function(e){ downAt=Date.now(); downXY=[e.clientX,e.clientY];
     activePtrs[e.pointerId]=1;
-    if(placeCtx&&Object.keys(activePtrs).length===1) moveGhostTo(e); });
-  dom.addEventListener("pointermove",function(e){
-    if(!placeCtx||!downXY) return;
-    if(Object.keys(activePtrs).length>1) return; // 双指缩放镜头，不挪挂件
-    moveGhostTo(e);
-  });
+    });
+  /* 拖动转镜头/双指缩放走场景自带控制，点一下挪挂件 */
   ["pointerup","pointercancel"].forEach(function(t){
     dom.addEventListener(t,function(e){ delete activePtrs[e.pointerId]; }); });
   function moveGhostTo(e){
@@ -916,7 +911,7 @@ function initPointer(){
     var moved=downXY?Math.hypot(e.clientX-downXY[0],e.clientY-downXY[1]):99;
     var quick=downAt&&Date.now()-downAt<450;
     downAt=null; downXY=null;
-    if(placeCtx) return; // 摆放中点选不弹卡
+    if(placeCtx){ if(quick&&moved<=10) moveGhostTo(e); return; } // 点一下挪挂件，拖动转镜头
     if(!quick||moved>8) return; // 拖镜头不算点选
     var id=pick(e);
     if(id&&state){
