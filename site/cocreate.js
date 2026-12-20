@@ -405,25 +405,14 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
    '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点任意位置，它就移到那里</div>'+
    '<div class="cc-pstatus" id="cc-pstatus"></div>'+
    (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选）">')+
-   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm">挂到树上</button>'+
-   '<button class="cc-btn big" id="cc-pmove">换位置</button>'+
-   '<button class="cc-btn big" id="cc-pcancel">取消</button></div>'+
    '<div class="cc-prow"><button class="cc-btn big cc-zone on" id="cc-ztree">放树上</button>'+
-   '<button class="cc-btn big cc-zone" id="cc-zground">放地上</button></div>';
+   '<button class="cc-btn big cc-zone" id="cc-zground">放地上</button></div>'+
+   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm" style="flex:2">确定，就放这里</button>'+
+   '<button class="cc-btn big" id="cc-pcancel">取消</button></div>';
   $("cc-pcancel").addEventListener("click",function(){stopPlace(); if(panel)panel.hidden=false;});
   $("cc-ztree").addEventListener("click",function(){ placeCtx.zone="tree"; syncPlaceBar(); updateGhost(); });
   $("cc-zground").addEventListener("click",function(){ placeCtx.zone="ground";
     placeCtx.x=5.6; placeCtx.z=3.2; syncPlaceBar(); updateGhost(); });
-  $("cc-pmove").addEventListener("click",function(){ // 换个位置：无效时吸附最近合法，有效时换一处
-    if(!placeCtx.valid){ var nv=nearestValid(design,placeCtx);
-      if(nv){Object.assign(placeCtx,nv);updateGhost();} else msg("附近没有合法位置，点树上别处试试",true);
-      return; }
-    for(var i=0;i<24;i++){ var c=Object.assign({},placeCtx);
-      if(c.zone==="tree"){c.theta+=0.9;c.y=2.4+((c.y-2.4+0.85)%4.2);}
-      else{c.x=-c.x;c.z+=1.6;}
-      var r=checkPlace(design,c.zone,c.theta,c.y,c.x,c.z,c.scale,c.moveId);
-      if(r.ok){Object.assign(placeCtx,c);updateGhost();return;} }
-    msg("没找到别的好位置，点树上任意位置自己选",true); });
   $("cc-pconfirm").addEventListener("click",confirmPlace);
   syncPlaceBar();
   updateGhost();
@@ -435,7 +424,7 @@ function syncPlaceBar(){ // R-025 大按钮文案随区域变
   var zt=$("cc-ztree"), zg=$("cc-zground");
   if(zt) zt.classList.toggle("on",placeCtx.zone==="tree");
   if(zg) zg.classList.toggle("on",placeCtx.zone==="ground");
-  if(c) c.textContent=placeCtx.moveId?"就放这里":(placeCtx.zone==="tree"?"挂到树上":"放到雪地");
+  if(c) c.textContent="确定，就放这里";
 }
 function updateGhost(){
   if(!placeCtx||!ensureGroups()) return;
@@ -469,7 +458,7 @@ function updateGhost(){
       ghost2Group.rotation.y=(nv.zone==="tree"?Math.atan2(nr.pos[0],nr.pos[2]):0)+placeCtx.rotY;
       X.scene.add(ghost2Group); }
     msg(r.reason+"。点「换个位置」或点树上别处。",true); // R-042/R-110
-  } else msg("位置可以，点下面大按钮就挂上了。");
+  } else msg("位置可以，点「确定，就放这里」保存。");
 }
 function confirmPlace(){
   if(!placeCtx) return;
