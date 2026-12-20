@@ -533,7 +533,7 @@ function newDraft(){
   var saved=null;
   try{ saved=JSON.parse(localStorage.getItem("cc_draft")||"null"); }catch(e){}
   if(saved&&saved.parts) return saved; // R-050/R-111 草稿恢复
-  return {parts:[{t:"ball",x:0,y:0,z:0,s:1.1,c:"#d42426",role:"main"}],
+  return {parts:[], // 白板开始，啥也不预留
           fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null};
 }
 function saveDraft(){ if(!build) return; try{localStorage.setItem("cc_draft",JSON.stringify(
@@ -559,7 +559,7 @@ function renderBuildTab(){
   ["cc-bname","cc-bbless"].forEach(function(id){ $(id).addEventListener("input",function(){
     if(!build) return; build.name=$("cc-bname").value; build.blessing=$("cc-bbless").value; saveDraft(); }); });
   $("cc-bnew").addEventListener("click",function(){
-    build={parts:[{t:"ball",x:0,y:0,z:0,s:1.1,c:"#d42426",role:"main"}],
+    build={parts:[],
       fx:{loop:"swing",click:"stars"},name:"",blessing:"",perm:"remix",forkOf:null,sel:0,undo:[],redo:[]};
     saveDraft(); renderBuildTab(); });
   $("cc-bsubmit").addEventListener("click",submitBuild);
@@ -595,6 +595,7 @@ function addPart(t){
 function renderBuildCtl(){
   var ctl=$("cc-build-ctl"); if(!ctl) return;
   var p=build.parts[build.sel];
+  if(!p){ ctl.innerHTML='<p class="cc-small">白板一张，点上面零件开始拼。</p>'; return; }
   ctl.innerHTML=
    '<div class="cc-row"><label>零件</label><select id="cc-bsel">'+
      build.parts.map(function(q,i){return '<option value="'+i+'">'+(i+1)+'. '+PART_NAME[q.t]+'</option>';}).join("")+
@@ -618,7 +619,7 @@ function renderBuildCtl(){
     pushUndo(); var q=Object.assign({},build.parts[build.sel]); q.x+=0.15; q.y+=0.15;
     build.parts.push(q); build.sel=build.parts.length-1; saveDraft(); renderBuildCtl(); showPreview(buildRecipe()); });
   $("cc-bdel").addEventListener("click",function(){
-    if(build.parts.length<=1){msg("至少留一个零件",true);return;}
+    if(!build.parts.length) return;
     pushUndo(); build.parts.splice(build.sel,1); build.sel=0;
     saveDraft(); renderBuildCtl(); showPreview(buildRecipe()); });
   $("cc-bundo").addEventListener("click",function(){ // R-050 撤销/重做
@@ -653,6 +654,7 @@ function showPreview(recipe,scheme){
 }
 function stopPreview(){ if(previewGroup) previewGroup.visible=false; }
 function submitBuild(){
+  if(!build.parts.length){ msg("先点几个零件拼一下，再挂上去。",true); return; }
   build.name=$("cc-bname").value.trim(); build.blessing=$("cc-bbless").value.trim();
   var nick=myNick;
   if(!build.name) build.name="我的小挂件"; // 不强制起名
@@ -870,7 +872,7 @@ function initPointer(){
   document.addEventListener("pointerdown",function(e){
     if(mode!=="build"||!build||placeCtx) return;
     if(e.target.id!=="cc-bcanvas") return;
-    dragPart={x:e.clientX,y:e.clientY,px:build.parts[build.sel].x,py:build.parts[build.sel].y};
+    if(!build.parts[build.sel]) return; dragPart={x:e.clientX,y:e.clientY,px:build.parts[build.sel].x,py:build.parts[build.sel].y};
   });
   document.addEventListener("pointermove",function(e){
     if(!dragPart||!build) return;
