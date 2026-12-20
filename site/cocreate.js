@@ -407,7 +407,7 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
    (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选）">')+
    '<div class="cc-prow"><button class="cc-btn big cc-zone on" id="cc-ztree">放树上</button>'+
    '<button class="cc-btn big cc-zone" id="cc-zground">放地上</button></div>'+
-   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm" style="flex:2">确定，就放这里</button>'+
+   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm" style="flex:2">确定保存</button>'+
    '<button class="cc-btn big" id="cc-pcancel">取消</button></div>';
   $("cc-pcancel").addEventListener("click",function(){stopPlace(); if(panel)panel.hidden=false;});
   $("cc-ztree").addEventListener("click",function(){ placeCtx.zone="tree"; syncPlaceBar(); updateGhost(); });
@@ -424,7 +424,7 @@ function syncPlaceBar(){ // R-025 大按钮文案随区域变
   var zt=$("cc-ztree"), zg=$("cc-zground");
   if(zt) zt.classList.toggle("on",placeCtx.zone==="tree");
   if(zg) zg.classList.toggle("on",placeCtx.zone==="ground");
-  if(c) c.textContent="确定，就放这里";
+  if(c) c.textContent="确定保存";
 }
 function updateGhost(){
   if(!placeCtx||!ensureGroups()) return;
@@ -458,7 +458,7 @@ function updateGhost(){
       ghost2Group.rotation.y=(nv.zone==="tree"?Math.atan2(nr.pos[0],nr.pos[2]):0)+placeCtx.rotY;
       X.scene.add(ghost2Group); }
     msg(r.reason+"。点「换个位置」或点树上别处。",true); // R-042/R-110
-  } else msg("位置可以，点「确定，就放这里」保存。");
+  } else msg("位置可以，点「确定保存」就存进场景。");
 }
 function confirmPlace(){
   if(!placeCtx) return;
@@ -497,11 +497,11 @@ function confirmPlace(){
 function showHangConfirm(pid){ // 挂好后确认：就这样保留 / 撤下重挂
   var bar=$("cc-placebar"); if(!bar) return;
   bar.hidden=false;
-  bar.innerHTML='<div class="cc-ptitle">挂好了，闪的那里就是。这样可以吗？</div>'+
-   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-hangok">就这样，确认</button>'+
+  bar.innerHTML='<div class="cc-ptitle">已保存到场景，闪的那里就是。退出也不会丢。</div>'+
+   '<div class="cc-prow"><button class="cc-btn primary big" id="cc-hangok">完成</button>'+
    '<button class="cc-btn big" id="cc-hangundo">撤下重挂</button></div>';
   $("cc-hangok").addEventListener("click",function(){ bar.hidden=true;
-    msg("好，挂件留在树上了。点它能看祝福和点赞。"); });
+    msg("已保存，挂件留在场景里。点它能看祝福和点赞。"); });
   $("cc-hangundo").addEventListener("click",function(){
     api("/api/place/remove",{id:pid}).then(function(){ bar.hidden=true;
       msg("已撤下，重新选位置挂吧。"); return refreshAll(libQ,libSort,libPage);
