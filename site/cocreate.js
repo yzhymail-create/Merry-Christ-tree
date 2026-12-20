@@ -272,16 +272,11 @@ function buildPanel(){
   panel.innerHTML=
    '<h3>装扮圣诞树</h3>'+
    '<div class="cc-tabs">'+
-     '<button data-mode="place">物件摆放</button><button data-mode="build">物件搭建</button>'+
-     '<button data-mode="color">颜色搭配</button><button data-mode="mine">我的</button>'+
+     '<button data-mode="place">挂件</button><button data-mode="build">自己做</button>'+
+     '<button data-mode="color">配色</button><button data-mode="mine">我的</button>'+
      (adminSession?'<button data-mode="admin">管理</button>':"")+'</div>'+
    '<div id="cc-body"></div><div class="cc-msg" id="cc-msg"></div>'+
-   '<div class="cc-row"><button class="cc-btn" id="cc-close">收起</button>'+
-   '<span class="cc-small" id="cc-quota"></span></div>'+
-   '<div class="cc-credit">音乐：《铃儿响叮当》Jingle Bells — Kevin MacLeod（CC BY）；'+
-   '3D 模型："Snowy Fir"、"Snowy Cottage"、"Toy Shop"、"Bakery"、"Snowman"、"Sleigh"、"Reindeer" by '+
-   '<a href="https://vinish.dev/free-3d-models/" target="_blank" rel="noopener">vinish.dev</a>，CC BY 4.0；'+
-   '"Kid with a Flashlight"、"Beginner Kid Skater" by <a href="https://polyfork.dev/" target="_blank" rel="noopener">polyfork.dev</a>（CC BY 4.0）</div>';
+   '<div class="cc-row"><button class="cc-btn" id="cc-close">收起</button></div>'; // R-026 次要信息不进第一屏
   document.body.appendChild(panel);
   var bar=document.createElement("div"); bar.id="cc-placebar"; bar.hidden=true; // R-025 底部大按钮常驻可见
   document.body.appendChild(bar);
@@ -300,7 +295,7 @@ function setMode(m){
   mode=m; stopPlace(); if(m!=="build"&&m!=="color") stopPreview();
   panel.querySelectorAll(".cc-tabs button").forEach(function(b){
     b.classList.toggle("on",b.dataset.mode===m); });
-  $("cc-quota").textContent=quotaText(); msg("");
+  var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); msg("");
   if(m==="place") renderPlaceTab();
   else if(m==="build") renderBuildTab();
   else if(m==="color") renderColorTab();
@@ -311,8 +306,7 @@ function designCardsHTML(list,selId){
   return '<div class="cc-grid">'+list.map(function(d){
     return '<div class="cc-card'+(d.id===selId?" sel":"")+'" data-id="'+d.id+'">'+
       '<canvas></canvas><div class="nm">'+esc(d.name)+'</div>'+
-      '<div class="by">'+esc(d.nick)+(d.lineage&&d.lineage.length?" · 改自 "+esc(d.lineage.join("→")):"")+
-      ' · 👍'+d.up+'</div><button class="cc-hang" type="button">挂这个</button></div>'; }).join("")+'</div>'; // R-025
+      '<button class="cc-hang" type="button">挂这个</button></div>'; }).join("")+'</div>'; // R-025/R-026
 }
 function paintThumbs(list){
   var cards=panel.querySelectorAll(".cc-card");
@@ -321,30 +315,17 @@ function paintThumbs(list){
 
 /* ===== 玩法一：摆放（R-040~R-044） ===== */
 var libQ="",libSort="new",libPage=0;
-function renderPlaceTab(){
-  var b=$("cc-body");
-  b.innerHTML=
-   '<div class="cc-row"><input type="text" id="cc-q" placeholder="搜装饰名/作者" value="'+esc(libQ)+'">'+
-   '<select id="cc-sort" style="flex:0 0 92px"><option value="new">最新</option><option value="likes">点赞多</option></select></div>'+
-   '<div id="cc-lib"></div>'+
-   '<div class="cc-row"><button class="cc-btn" id="cc-prev">上一页</button><span class="cc-small" id="cc-pageinfo"></span>'+
-   '<button class="cc-btn" id="cc-next">下一页</button></div>'+
-   '<div id="cc-place-ctl"></div>';
-  $("cc-sort").value=libSort;
-  $("cc-q").addEventListener("change",function(){libQ=this.value;libPage=0;refreshLib();});
-  $("cc-sort").addEventListener("change",function(){libSort=this.value;libPage=0;refreshLib();});
-  $("cc-prev").addEventListener("click",function(){if(libPage>0){libPage--;refreshLib();}});
-  $("cc-next").addEventListener("click",function(){libPage++;refreshLib();});
+function renderPlaceTab(){ // R-026 第一屏只有挂件和「挂这个」
+  $("cc-body").innerHTML='<div id="cc-lib"></div>';
   refreshLib();
 }
 function refreshLib(){
   loadState(libQ,libSort,libPage).then(function(d){
-    renderPlacements(); $("cc-quota").textContent=quotaText();
+    renderPlacements(); var _q=$("cc-quota"); if(_q)_q.textContent=quotaText();
     var lib=$("cc-lib"); if(!lib) return;
     lib.innerHTML=d.designs.length?designCardsHTML(d.designs,selDesignId)
-      :'<p class="cc-small">没搜到，换个词或去「物件搭建」做一件。</p>';
+      :'<p class="cc-small">还没有挂件，去「自己做」做一件。</p>';
     paintThumbs(d.designs);
-    $("cc-pageinfo").textContent="第 "+(libPage+1)+" 页 · 共 "+d.designTotal+" 件";
     lib.querySelectorAll(".cc-card").forEach(function(card){
       card.addEventListener("click",function(){ startPlace(card.dataset.id,null); }); });
   }).catch(function(e){ msg(e.message,true); });
@@ -401,12 +382,11 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
   bar.innerHTML=
    '<div class="cc-ptitle">已选「'+esc(design.name)+'」 · 点树上任意位置，挂件就移到那里</div>'+
    '<div class="cc-pstatus" id="cc-pstatus"></div>'+
-   (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选，30字内）">'+
-   '<input type="text" id="cc-pnick" maxlength="12" placeholder="你的昵称（可选）" value="'+esc(myNick)+'">')+
+   (moveId?'':'<input type="text" id="cc-pbless" maxlength="30" placeholder="写句祝福（可选）">')+
    '<div class="cc-prow"><button class="cc-btn primary big" id="cc-pconfirm">挂到树上</button>'+
-   '<button class="cc-btn big" id="cc-pmove">换个位置</button>'+
-   '<button class="cc-btn big" id="cc-pzone">放雪地</button>'+
-   '<button class="cc-btn big" id="cc-pcancel">取消</button></div>';
+   '<button class="cc-btn big" id="cc-pmove">换位置</button>'+
+   '<button class="cc-btn big" id="cc-pcancel">取消</button></div>'+
+   '<button class="cc-zonelink" id="cc-pzone">改放雪地</button>'; // R-026
   $("cc-pcancel").addEventListener("click",function(){stopPlace(); if(panel)panel.hidden=false;});
   $("cc-pzone").addEventListener("click",function(){
     placeCtx.zone=placeCtx.zone==="tree"?"ground":"tree";
@@ -430,7 +410,7 @@ function startPlace(designId,moveId,preset){ // R-025 三步摆放：挂这个�
 }
 function syncPlaceBar(){ // R-025 大按钮文案随区域变
   var z=$("cc-pzone"), c=$("cc-pconfirm"); if(!placeCtx) return;
-  if(z) z.textContent=placeCtx.zone==="tree"?"放雪地":"挂树上";
+  if(z) z.textContent=placeCtx.zone==="tree"?"改放雪地":"改挂树上";
   if(c) c.textContent=placeCtx.moveId?"就放这里":(placeCtx.zone==="tree"?"挂到树上":"放到雪地");
 }
 function updateGhost(){
@@ -483,7 +463,7 @@ function confirmPlace(){
     stopPlace();
     msg(moveId?"已移动。":"挂好了！点它能看祝福和点赞。");
     return refreshAll(libQ,libSort,libPage);
-  }).then(function(){ $("cc-quota").textContent=quotaText(); })
+  }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message,true); }); // R-111 失败不丢选择，可重试
 }
 function stopPlace(){
@@ -626,7 +606,7 @@ function submitBuild(){
     msg("已公开到共享库：「"+d.design.name+"」，别人能挂它了。");
     localStorage.removeItem("cc_draft"); build=null;
     return refreshAll("","new",0);
-  }).then(function(){ $("cc-quota").textContent=quotaText(); })
+  }).then(function(){ var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
    .catch(function(e){ msg(e.message+"（草稿已保存，改完再提交）",true); }); // R-111
 }
 
@@ -683,7 +663,7 @@ function renderColorTab(){
       material:colorCtx.scheme.material,pattern:colorCtx.scheme.pattern,
       idem:"scheme-"+Date.now()+"-"+Math.random().toString(36).slice(2,7)})
     .then(function(){ msg("配色已共享，摆放时可选它。"); return refreshAll(libQ,libSort,libPage); })
-    .then(function(){ renderColorTab(); $("cc-quota").textContent=quotaText(); })
+    .then(function(){ renderColorTab(); var _q=$("cc-quota"); if(_q)_q.textContent=quotaText(); })
     .catch(function(e){msg(e.message,true);});
   });
   $("cc-cplace").addEventListener("click",function(){

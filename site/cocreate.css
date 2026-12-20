@@ -84,3 +84,12 @@
   background:rgba(8,12,30,.95);border:1px solid rgba(255,233,168,.5);color:#ffe9a8;
   border-radius:999px;padding:10px 18px;font-size:14px;white-space:nowrap}
 #cc-toast[hidden]{display:none}
+/* R-026 最简：大卡片、大按钮、少文字 */
+.cc-grid{grid-template-columns:repeat(3,1fr);gap:10px}
+.cc-card canvas{height:72px}
+.cc-card .nm{text-align:center;font-size:13px;margin:4px 0 2px}
+.cc-hang{padding:12px 0;font-size:15px}
+.cc-tabs button{padding:12px 2px;font-size:15px}
+.cc-zonelink{display:block;margin:8px auto 0;background:none;border:none;color:#9fb2d8;
+  font-size:13px;text-decoration:underline;cursor:pointer;padding:6px}
+#cc-panel h3{font-size:17px}
